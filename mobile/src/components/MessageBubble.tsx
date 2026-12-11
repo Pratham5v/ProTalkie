@@ -1,0 +1,297 @@
+import React, { useMemo, useRef } from 'react';
+import { Animated, Image, Modal, PanResponder, Pressable, Text, Vibration, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { Message } from '../types';
+import {
+  buildWaveform,
+  formatChatTime,
+  formatDatePill,
+  formatDuration,
+  getMessageStatus,
+  isAudioFileName,
+  replyPreviewLabel,
+} from '../utils';
+import { styles } from '../styles';
+
+export function VideoModalPlayer({ uri, onClose }: { uri: string; onClose: () => void }) {
+  const player = useVideoPlayer(uri, instance => {
+    instance.play();
+  });
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.viewerBackdrop}>
+        <Pressable accessibilityLabel="Close video" onPress={onClose} style={styles.viewerCloseBtn}>
+          <Ionicons name="close" size={24} color="#fff" />
+        </Pressable>
+        <VideoView player={player} style={styles.viewerVideo} contentFit="contain" nativeControls />
+      </View>
+    </Modal>
+  );
+}
+
+type MessageBubbleProps = {
+  item: Message;
+  isMine: boolean;
+  myId?: string;
+  contactLabel: string;
+  showDatePill: boolean;
+  isPlayingThis: boolean;
+  playProgress: number;
+  playbackRate: 1 | 1.5 | 2;
+  disablePlay: boolean;
+  onPlayTalkie: (messageId: string) => void;
+  onCycleSpeed: () => void;
+  onOpenMedia: (item: Message) => void;
+  onReply: (item: Message) => void;
+  onJumpToReply: (messageId: string) => void;
+};
+
+export const MessageBubble = React.memo(function MessageBubble({
+  item,
+  isMine,
+  myId,
+  contactLabel,
+  showDatePill,
+  isPlayingThis,
+  playProgress,
+  playbackRate,
+  disablePlay,
+  onPlayTalkie,
+  onCycleSpeed,
+  onOpenMedia,
+  onReply,
+  onJumpToReply,
+}: MessageBubbleProps) {
+  const status = isMine ? getMessageStatus(item) : null;
+  const timeLabel = formatChatTime(item.sent_at);
+  const heardLabel = formatChatTime(item.heard_at || item.played_at || item.auto_played_at);
+  const bars = useMemo(() => (item.type === 'voice' ? buildWaveform(item.id) : []), [item.id, item.type]);
+  const activeBars = isPlayingThis ? Math.max(1, Math.round(playProgress * bars.length)) : 0;
+
+  const translateX = useRef(new Animated.Value(0)).current;
+  const swipedRef = useRef(false);
+  const itemRef = useRef(item);
+  const onReplyRef = useRef(onReply);
+  itemRef.current = item;
+  onReplyRef.current = onReply;
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) =>
+      gesture.dx > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.6,
+    onPanResponderMove: (_, gesture) => {
+      if (gesture.dx <= 0) {
+        translateX.setValue(0);
+        return;
+      }
+      const clamped = Math.min(gesture.dx, 72);
+      translateX.setValue(clamped);
+      if (clamped >= 48 && !swipedRef.current) {
+        swipedRef.current = true;
+        Vibration.vibrate(10);
+      }
+    },
+    onPanResponderRelease: (_, gesture) => {
+      const triggered = swipedRef.current || gesture.dx >= 48;
+      swipedRef.current = false;
+      Animated.spring(translateX, { toValue: 0, useNativeDriver: true, friction: 7, tension: 80 }).start();
+      if (triggered) onReplyRef.current(itemRef.current);
+    },
+    onPanResponderTerminate: () => {
+      swipedRef.current = false;
+      Animated.spring(translateX, { toValue: 0, useNativeDriver: true, friction: 7, tension: 80 }).start();
+    },
+  }), [translateX]);
+
+  const replyIconOpacity = useMemo(() => translateX.interpolate({
+    inputRange: [0, 20, 48],
+    outputRange: [0, 0.4, 1],
+    extrapolate: 'clamp',
+  }), [translateX]);
+
+  return (
+    <View>
+      {showDatePill && (
+        <View style={styles.datePillWrap}>
+          <View style={styles.datePill}>
+            <Text style={styles.datePillText}>{formatDatePill(item.sent_at)}</Text>
+          </View>
+        </View>
+      )}
+      <View style={styles.swipeRow} {...panResponder.panHandlers}>
+        <Animated.View pointerEvents="none" style={[styles.swipeReplyHint, { opacity: replyIconOpacity }]}>
+          <Ionicons name="arrow-undo" size={16} color="#c81414" />
+        </Animated.View>
+        <Animated.View style={{ transform: [{ translateX }] }}>
+          <Pressable
+            onLongPress={() => { Vibration.vibrate(10); onReply(item); }}
+            delayLongPress={260}
+            style={[styles.bubble, isMine ? styles.mine : styles.theirs, item.type === 'voice' && styles.voiceBubbleCard]}
+          >
+            {item.reply_to && (
+              <Pressable
+                onPress={() => onJumpToReply(item.reply_to!.id)}
+                style={[styles.quotedBox, isMine ? styles.quotedBoxMine : styles.quotedBoxTheirs]}
+              >
+                <Text numberOfLines={1} style={styles.quotedSender}>
+                  {item.reply_to.sender_id === myId ? 'You' : contactLabel}
+                </Text>
+                <Text numberOfLines={1} style={styles.quotedText}>
+                  {replyPreviewLabel(item.reply_to)}
+                </Text>
+              </Pressable>
+            )}
+            {item.type === 'voice' ? (
+              <View style={styles.voiceWrap}>
+                <View style={styles.voiceTopRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={isPlayingThis ? 'Playing Talkie' : 'Play Talkie'}
+                    disabled={disablePlay}
+                    onPress={() => onPlayTalkie(item.id)}
+                    style={[styles.voicePlayBtn, isMine ? styles.voicePlayMine : styles.voicePlayTheirs]}
+                  >
+                    <Ionicons name={isPlayingThis ? 'volume-high' : 'play'} size={17} color="#fff" style={!isPlayingThis ? { marginLeft: 2 } : undefined} />
+                  </Pressable>
+                  <View style={styles.waveformRow}>
+                    {bars.map((height, barIdx) => {
+                      const filled = isMine ? (isPlayingThis ? barIdx < activeBars : true) : barIdx < activeBars;
+                      return (
+                        <View
+                          key={barIdx}
+                          style={[
+                            styles.waveBar,
+                            { height },
+                            isMine
+                              ? (filled ? styles.waveBarMineActive : styles.waveBarMineIdle)
+                              : (filled ? styles.waveBarTheirsActive : styles.waveBarTheirsIdle),
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
+                  <Text style={[styles.voiceDurLabel, isMine && styles.voiceDurLabelMine]}>
+                    {formatDuration(item.duration_ms)}
+                  </Text>
+                </View>
+                <View style={styles.voiceFooterRow}>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>
+                    {timeLabel}{isMine && heardLabel ? ` · Heard ${heardLabel}` : ''}
+                  </Text>
+                  {isMine ? (
+                    <View style={styles.tickWrap}>
+                      <Ionicons
+                        name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
+                        size={15}
+                        color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      />
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Playback speed ${playbackRate}x`}
+                      onPress={onCycleSpeed}
+                      style={styles.speedPill}
+                    >
+                      <Text style={styles.speedPillText}>{playbackRate}×</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            ) : item.type === 'image' ? (
+              <View>
+                <Pressable onPress={() => onOpenMedia(item)} style={styles.mediaImageWrap}>
+                  {item.media_url ? (
+                    <Image source={{ uri: item.media_url }} style={styles.mediaImage} resizeMode="cover" />
+                  ) : (
+                    <View style={styles.mediaPlaceholder}>
+                      <Ionicons name="image-outline" size={28} color="#999" />
+                    </View>
+                  )}
+                </Pressable>
+                {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption]}>{item.text_body}</Text>}
+                <View style={styles.textMetaRow}>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  {isMine && (
+                    <Ionicons
+                      name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
+                      size={15}
+                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      style={styles.tickIcon}
+                    />
+                  )}
+                </View>
+              </View>
+            ) : item.type === 'video' ? (
+              <View>
+                <Pressable onPress={() => onOpenMedia(item)} style={styles.videoCard}>
+                  <View style={styles.videoPlayCircle}>
+                    <Ionicons name="play" size={22} color="#fff" style={{ marginLeft: 2 }} />
+                  </View>
+                  <View style={styles.videoMeta}>
+                    <Text style={styles.videoLabel}>Video</Text>
+                    {item.duration_ms ? <Text style={styles.videoDur}>{formatDuration(item.duration_ms)}</Text> : null}
+                  </View>
+                </Pressable>
+                {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption]}>{item.text_body}</Text>}
+                <View style={styles.textMetaRow}>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  {isMine && (
+                    <Ionicons
+                      name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
+                      size={15}
+                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      style={styles.tickIcon}
+                    />
+                  )}
+                </View>
+              </View>
+            ) : item.type === 'document' ? (
+              <View>
+                <Pressable onPress={() => onOpenMedia(item)} style={[styles.docCard, isMine && styles.docCardMine]}>
+                  <View style={[styles.docIconWrap, isMine && styles.docIconWrapMine]}>
+                    <Ionicons
+                      name={isAudioFileName(item.text_body) ? 'musical-notes' : 'document-text'}
+                      size={20}
+                      color={isMine ? '#c81414' : '#141414'}
+                    />
+                  </View>
+                  <View style={styles.docInfo}>
+                    <Text numberOfLines={1} style={styles.docTitle}>{item.text_body || 'Attachment'}</Text>
+                    <Text style={styles.docSub}>{isAudioFileName(item.text_body) ? 'Tap to play audio' : 'Tap to open file'}</Text>
+                  </View>
+                </Pressable>
+                <View style={styles.textMetaRow}>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  {isMine && (
+                    <Ionicons
+                      name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
+                      size={15}
+                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      style={styles.tickIcon}
+                    />
+                  )}
+                </View>
+              </View>
+            ) : (
+              <View>
+                <Text style={styles.messageText}>{item.text_body}</Text>
+                <View style={styles.textMetaRow}>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  {isMine && (
+                    <Ionicons
+                      name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
+                      size={15}
+                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      style={styles.tickIcon}
+                    />
+                  )}
+                </View>
+              </View>
+            )}
+          </Pressable>
+        </Animated.View>
+      </View>
+    </View>
+  );
+});

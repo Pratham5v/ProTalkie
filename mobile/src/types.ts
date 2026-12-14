@@ -13,6 +13,7 @@ export const VOICE_RECORDING_PRESET: RecordingOptions = {
 };
 
 export const API = (process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:8000').replace(/\/$/, '');
+export const WS_URL = API.replace(/^http/i, 'ws') + '/ws/events/';
 export const INVITE_URL = process.env.EXPO_PUBLIC_INVITE_URL || '';
 export const CONTACT_NAMES_KEY = 'walkie_contact_names';
 export const COUNTRIES = [
@@ -28,16 +29,19 @@ export type Contact = { id: string; phone: string; name?: string };
 export type Conversation = {
   id: string;
   contact: Contact;
+  unread_count?: number;
   last_message?: { type: string; text_body: string; sent_at: string; sender_id: string } | null;
 };
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 export type ReplySummary = { id: string; sender_id: string; type: string; text_body: string };
+export type ReactionSummary = { emoji: string; count: number; me: boolean };
 export type Message = {
   id: string;
   sender_id: string;
   text_body: string;
   media_url?: string | null;
   reply_to?: ReplySummary | null;
+  reactions?: ReactionSummary[];
   sent_at: string;
   type: string;
   duration_ms: number | null;

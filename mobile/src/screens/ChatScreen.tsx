@@ -7,6 +7,8 @@ import { Conversation, Message } from '../types';
 import { getInitials, replyPreviewLabel } from '../utils';
 import { styles } from '../styles';
 
+const QUICK_EMOJIS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+
 export function ChatScreen({
   selected,
   myId,
@@ -19,12 +21,16 @@ export function ChatScreen({
   isCanceling,
   talkieBusy,
   mediaBusy,
+  uploadProgress,
+  loadingOlder,
+  firstUnreadId,
   refreshing,
   reversedMessages,
   playingId,
   playProgress,
   playbackRate,
   replyingTo,
+  reactionTarget,
   text,
   attachOpen,
   viewerImage,
@@ -34,10 +40,14 @@ export function ChatScreen({
   onBack,
   onToggleReceiving,
   onRefresh,
+  onLoadOlder,
   onPlayTalkie,
   onCycleSpeed,
   onOpenMedia,
   onSetReplyingTo,
+  onOpenReactions,
+  onCloseReactions,
+  onReact,
   onChangeText,
   onSendText,
   onCancelTalkie,
@@ -61,12 +71,16 @@ export function ChatScreen({
   isCanceling: boolean;
   talkieBusy: boolean;
   mediaBusy: boolean;
+  uploadProgress: number | null;
+  loadingOlder: boolean;
+  firstUnreadId: string | null;
   refreshing: boolean;
   reversedMessages: Message[];
   playingId: string | null;
   playProgress: number;
   playbackRate: 1 | 1.5 | 2;
   replyingTo: Message | null;
+  reactionTarget: Message | null;
   text: string;
   attachOpen: boolean;
   viewerImage: string | null;
@@ -76,10 +90,14 @@ export function ChatScreen({
   onBack: () => void;
   onToggleReceiving: () => void;
   onRefresh: () => void;
+  onLoadOlder: () => void;
   onPlayTalkie: (messageId: string) => void;
   onCycleSpeed: () => void;
   onOpenMedia: (item: Message) => void;
   onSetReplyingTo: (msg: Message | null) => void;
+  onOpenReactions: (msg: Message) => void;
+  onCloseReactions: () => void;
+  onReact: (messageId: string, emoji: string) => void;
   onChangeText: (value: string) => void;
   onSendText: () => void;
   onCancelTalkie: () => void;
@@ -124,6 +142,15 @@ export function ChatScreen({
         data={reversedMessages}
         keyExtractor={item => item.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00a884" colors={['#00a884']} />}
+        onEndReached={onLoadOlder}
+        onEndReachedThreshold={0.3}
+        ListFooterComponent={
+          loadingOlder ? (
+            <View style={styles.olderLoader}>
+              <ActivityIndicator size="small" color="#00a884" />
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <View style={styles.chatEmptyState}>
             <View style={styles.chatEmptyPill}>
@@ -143,6 +170,7 @@ export function ChatScreen({
               myId={myId}
               contactLabel={firstName}
               showDatePill={showDatePill}
+              showUnreadDivider={item.id === firstUnreadId}
               isPlayingThis={isPlayingThis}
               playProgress={isPlayingThis ? playProgress : 0}
               playbackRate={playbackRate}
@@ -151,6 +179,8 @@ export function ChatScreen({
               onCycleSpeed={onCycleSpeed}
               onOpenMedia={onOpenMedia}
               onReply={msg => onSetReplyingTo(msg)}
+              onOpenReactions={onOpenReactions}
+              onReact={onReact}
               onJumpToReply={replyId => {
                 const targetIdx = reversedMessages.findIndex(m => m.id === replyId);
                 if (targetIdx >= 0) {
@@ -178,8 +208,17 @@ export function ChatScreen({
       {isTalking && <RecordingBanner recorder={recorder} isLocked={isLocked} isCanceling={isCanceling} />}
       {mediaBusy && (
         <View style={styles.uploadingBanner}>
-          <ActivityIndicator size="small" color="#c81414" />
-          <Text style={styles.uploadingBannerText}>Uploading media…</Text>
+          <View style={styles.uploadingTopRow}>
+            <ActivityIndicator size="small" color="#c81414" />
+            <Text style={styles.uploadingBannerText}>
+              {uploadProgress !== null ? `Uploading media… ${uploadProgress}%` : 'Uploading media…'}
+            </Text>
+          </View>
+          {uploadProgress !== null && (
+            <View style={styles.uploadProgressTrack}>
+              <View style={[styles.uploadProgressFill, { width: `${Math.min(100, Math.max(4, uploadProgress))}%` }]} />
+            </View>
+          )}
         </View>
       )}
 
@@ -279,6 +318,42 @@ export function ChatScreen({
         </Modal>
       )}
       {viewerVideo && <VideoModalPlayer uri={viewerVideo} onClose={onCloseViewerVideo} />}
+      {reactionTarget && (
+        <Modal visible transparent animationType="fade" onRequestClose={onCloseReactions}>
+          <Pressable style={styles.reactionModalBackdrop} onPress={onCloseReactions}>
+            <View style={styles.reactionSheet}>
+              <View style={styles.reactionEmojiRow}>
+                {QUICK_EMOJIS.map(emoji => {
+                  const active = reactionTarget.reactions?.some(r => r.emoji === emoji && r.me);
+                  return (
+                    <Pressable
+                      key={emoji}
+                      onPress={() => {
+                        onReact(reactionTarget.id, emoji);
+                        onCloseReactions();
+                      }}
+                      style={({ pressed }) => [styles.reactionOptionBtn, active && styles.reactionOptionBtnActive, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.reactionOptionEmoji}>{emoji}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                onPress={() => {
+                  const target = reactionTarget;
+                  onCloseReactions();
+                  onSetReplyingTo(target);
+                }}
+                style={({ pressed }) => [styles.reactionReplyBtn, pressed && styles.pressed]}
+              >
+                <Ionicons name="arrow-undo-outline" size={16} color="#1f1f1f" />
+                <Text style={styles.reactionReplyText}>Reply</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+      )}
     </>
   );
 }

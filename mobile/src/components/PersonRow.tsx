@@ -49,6 +49,7 @@ export function PersonRow({
               ? 'Video'
               : 'File')
     : 'Tap to talk · Double-tap to chat';
+  const unreadCount = from === 'chats' ? (convo?.unread_count || 0) : 0;
   const when = last ? new Date(last.sent_at) : null;
   const time =
     when && !Number.isNaN(when.getTime())
@@ -84,9 +85,14 @@ export function PersonRow({
           {from === 'chats' && last?.type === 'image' && <Ionicons name="image-outline" size={12} color="#7a746c" style={{ marginRight: 4 }} />}
           {from === 'chats' && last?.type === 'video' && <Ionicons name="videocam-outline" size={12} color="#7a746c" style={{ marginRight: 4 }} />}
           {from === 'chats' && last?.type === 'document' && <Ionicons name="document-text-outline" size={12} color="#7a746c" style={{ marginRight: 4 }} />}
-          <Text numberOfLines={1} style={[styles.mutedSmall, from === 'chats' && last?.type === 'voice' && styles.talkiePreviewText]}>
+          <Text numberOfLines={1} style={[styles.mutedSmall, styles.flex, from === 'chats' && last?.type === 'voice' && styles.talkiePreviewText]}>
             {from === 'chats' ? preview : person.phone}
           </Text>
+          {unreadCount > 0 && (
+            <View style={styles.unreadBadge}>
+              <Text style={styles.unreadBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+            </View>
+          )}
         </View>
       </View>
       {from !== 'chats' &&

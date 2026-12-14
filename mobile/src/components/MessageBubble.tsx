@@ -14,6 +14,13 @@ import {
 } from '../utils';
 import { styles } from '../styles';
 
+function VideoThumbPreview({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, instance => {
+    instance.muted = true;
+  });
+  return <VideoView player={player} style={styles.videoThumb} contentFit="cover" nativeControls={false} />;
+}
+
 export function VideoModalPlayer({ uri, onClose }: { uri: string; onClose: () => void }) {
   const player = useVideoPlayer(uri, instance => {
     instance.play();
@@ -36,6 +43,7 @@ type MessageBubbleProps = {
   myId?: string;
   contactLabel: string;
   showDatePill: boolean;
+  showUnreadDivider?: boolean;
   isPlayingThis: boolean;
   playProgress: number;
   playbackRate: 1 | 1.5 | 2;
@@ -44,6 +52,8 @@ type MessageBubbleProps = {
   onCycleSpeed: () => void;
   onOpenMedia: (item: Message) => void;
   onReply: (item: Message) => void;
+  onOpenReactions: (item: Message) => void;
+  onReact: (messageId: string, emoji: string) => void;
   onJumpToReply: (messageId: string) => void;
 };
 
@@ -53,6 +63,7 @@ export const MessageBubble = React.memo(function MessageBubble({
   myId,
   contactLabel,
   showDatePill,
+  showUnreadDivider = false,
   isPlayingThis,
   playProgress,
   playbackRate,
@@ -61,6 +72,8 @@ export const MessageBubble = React.memo(function MessageBubble({
   onCycleSpeed,
   onOpenMedia,
   onReply,
+  onOpenReactions,
+  onReact,
   onJumpToReply,
 }: MessageBubbleProps) {
   const status = isMine ? getMessageStatus(item) : null;
@@ -118,13 +131,22 @@ export const MessageBubble = React.memo(function MessageBubble({
           </View>
         </View>
       )}
+      {showUnreadDivider && (
+        <View style={styles.unreadDividerWrap}>
+          <View style={styles.unreadDividerLine} />
+          <View style={styles.unreadDividerPill}>
+            <Text style={styles.unreadDividerText}>Unread messages</Text>
+          </View>
+          <View style={styles.unreadDividerLine} />
+        </View>
+      )}
       <View style={styles.swipeRow} {...panResponder.panHandlers}>
         <Animated.View pointerEvents="none" style={[styles.swipeReplyHint, { opacity: replyIconOpacity }]}>
           <Ionicons name="arrow-undo" size={16} color="#c81414" />
         </Animated.View>
         <Animated.View style={{ transform: [{ translateX }] }}>
           <Pressable
-            onLongPress={() => { Vibration.vibrate(10); onReply(item); }}
+            onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }}
             delayLongPress={260}
             style={[styles.bubble, isMine ? styles.mine : styles.theirs, item.type === 'voice' && styles.voiceBubbleCard]}
           >
@@ -225,12 +247,15 @@ export const MessageBubble = React.memo(function MessageBubble({
             ) : item.type === 'video' ? (
               <View>
                 <Pressable onPress={() => onOpenMedia(item)} style={styles.videoCard}>
-                  <View style={styles.videoPlayCircle}>
-                    <Ionicons name="play" size={22} color="#fff" style={{ marginLeft: 2 }} />
-                  </View>
-                  <View style={styles.videoMeta}>
-                    <Text style={styles.videoLabel}>Video</Text>
-                    {item.duration_ms ? <Text style={styles.videoDur}>{formatDuration(item.duration_ms)}</Text> : null}
+                  {item.media_url ? <VideoThumbPreview uri={item.media_url} /> : null}
+                  <View style={styles.videoOverlay}>
+                    <View style={styles.videoPlayCircle}>
+                      <Ionicons name="play" size={22} color="#fff" style={{ marginLeft: 2 }} />
+                    </View>
+                    <View style={styles.videoMeta}>
+                      <Text style={styles.videoLabel}>Video</Text>
+                      {item.duration_ms ? <Text style={styles.videoDur}>{formatDuration(item.duration_ms)}</Text> : null}
+                    </View>
                   </View>
                 </Pressable>
                 {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption]}>{item.text_body}</Text>}
@@ -290,6 +315,20 @@ export const MessageBubble = React.memo(function MessageBubble({
               </View>
             )}
           </Pressable>
+          {item.reactions && item.reactions.length > 0 && (
+            <View style={[styles.reactionsRow, isMine ? styles.reactionsRowMine : styles.reactionsRowTheirs]}>
+              {item.reactions.map(r => (
+                <Pressable
+                  key={r.emoji}
+                  onPress={() => onReact(item.id, r.emoji)}
+                  style={[styles.reactionPill, r.me && styles.reactionPillMine]}
+                >
+                  <Text style={styles.reactionEmoji}>{r.emoji}</Text>
+                  {r.count > 1 && <Text style={[styles.reactionCount, r.me && styles.reactionCountMine]}>{r.count}</Text>}
+                </Pressable>
+              ))}
+            </View>
+          )}
         </Animated.View>
       </View>
     </View>

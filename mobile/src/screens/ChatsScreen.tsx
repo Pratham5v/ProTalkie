@@ -22,6 +22,7 @@ export function ChatsScreen({
   isLocked,
   isCanceling,
   talkieBusy,
+  remoteActivity,
   recorder,
   resolveName,
   onChangeQuery,
@@ -51,6 +52,7 @@ export function ChatsScreen({
   isLocked: boolean;
   isCanceling: boolean;
   talkieBusy: boolean;
+  remoteActivity?: 'typing' | 'recording' | null;
   recorder: AudioRecorder;
   resolveName: (phone?: string, fallback?: string) => string;
   onChangeQuery: (value: string) => void;
@@ -196,7 +198,15 @@ export function ChatsScreen({
                 <RecordingDockSubtitle recorder={recorder} isLocked={isLocked} isCanceling={isCanceling} />
               ) : (
                 <Text style={styles.dockStatusText}>
-                  {talkieBusy ? 'SENDING TALKIE…' : receiving ? 'READY WHEN YOU ARE' : 'RECEIVING PAUSED'}
+                  {talkieBusy
+                    ? 'SENDING TALKIE…'
+                    : remoteActivity === 'recording'
+                      ? 'RECORDING TALKIE…'
+                      : remoteActivity === 'typing'
+                        ? 'TYPING…'
+                        : receiving
+                          ? 'READY WHEN YOU ARE'
+                          : 'RECEIVING PAUSED'}
                 </Text>
               )}
             </View>

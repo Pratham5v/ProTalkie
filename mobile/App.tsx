@@ -9,7 +9,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { SESSION_KEY, RECEIVE_KEY, TALKIE_TASK, handleTalkiePush, playRemoteAudio, playTalkie, processPendingTalkies } from './talkies';
-import { API, CONTACT_NAMES_KEY, Contact, Conversation, COUNTRIES, FriendRequest, INVITE_URL, Message, Person, Relationship, Screen, VOICE_RECORDING_PRESET } from './src/types';
+import { API, CONTACT_NAMES_KEY, Contact, Conversation, COUNTRIES, FriendRequest, INVITE_URL, Message, Person, Relationship, Screen, VOICE_RECORDING_PRESET, WS_URL } from './src/types';
 import { formatChatTime, isAudioFileName, normalizePhone } from './src/utils';
 import { styles } from './src/styles';
 import { HoldToTalkButton } from './src/components/HoldToTalkButton';
@@ -51,19 +51,25 @@ function AppContent() {
   const [incoming, setIncoming] = useState<FriendRequest[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequest[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState('');
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [reactionTarget, setReactionTarget] = useState<Message | null>(null);
   const [deviceToken, setDeviceToken] = useState('');
   const [homeTarget, setHomeTarget] = useState<Conversation | null>(null);
   const [receiving, setReceiving] = useState(true);
   const [talkieBusy, setTalkieBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [viewerImage, setViewerImage] = useState<string | null>(null);
   const [viewerVideo, setViewerVideo] = useState<string | null>(null);
   const [isTalking, setIsTalking] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [isCanceling, setIsCanceling] = useState(false);
+  const [liveActivity, setLiveActivity] = useState<Record<string, { kind: 'typing' | 'recording'; expiresAt: number }>>({});
   const isLockedRef = useRef(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [playProgress, setPlayProgress] = useState(0);
@@ -75,6 +81,7 @@ function AppContent() {
   const talkStarted = useRef(0);
   const micGrantedRef = useRef<boolean | null>(null);
   const markedReadRef = useRef<Set<string>>(new Set());
+  const firstUnreadCheckedRef = useRef<string | null>(null);
   const lastScrolledCountRef = useRef(0);
   const chatListRef = useRef<FlatList<Message>>(null);
   const otpInput = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -84,8 +91,13 @@ function AppContent() {
   const dockDismissedRef = useRef(false);
   const screenRef = useRef(screen);
   const selectedIdRef = useRef(selected?.id || '');
+  const meIdRef = useRef(me?.id || '');
+  const wsRef = useRef<WebSocket | null>(null);
+  const lastTypingSentRef = useRef(0);
+  const typingStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   screenRef.current = screen;
   selectedIdRef.current = selected?.id || '';
+  meIdRef.current = me?.id || '';
   const phone = normalizePhone(number, country.code);
   const otpLength = isDemo ? 4 : 6;
 
@@ -159,7 +171,19 @@ function AppContent() {
     ]);
   }
 
+  function sendWsEvent(type: 'typing.start' | 'typing.stop' | 'recording.start' | 'recording.stop', conversationId?: string) {
+    if (!conversationId) return;
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type, conversation_id: conversationId }));
+      } catch {}
+    }
+  }
+
   function signOut() {
+    if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
+    setLiveActivity({});
     setToken(''); setMe(null); setIsDemo(false); setPeople([]); setSynced(false); setConversations([]); setIncoming([]); setOutgoing([]);
     if (deviceToken) request('/api/notifications/android-device/', 'DELETE', { token: deviceToken }).catch(() => {});
     SecureStore.deleteItemAsync(SESSION_KEY).catch(() => {});
@@ -206,6 +230,7 @@ function AppContent() {
       recorder.record();
       talkStarted.current = Date.now();
       setIsTalking(true);
+      sendWsEvent('recording.start', target.id);
       return true;
     })().catch(error => {
       held.current = false;
@@ -237,6 +262,7 @@ function AppContent() {
     startPromise.current = null;
     if (pending) await pending.catch(() => false);
     try { await recorder.stop(); } catch {}
+    if (talkTarget.current) sendWsEvent('recording.stop', talkTarget.current.id);
     talkTarget.current = null;
   }
 
@@ -256,6 +282,7 @@ function AppContent() {
       await recorder.stop();
       const uri = recorder.uri;
       const target = talkTarget.current;
+      if (target) sendWsEvent('recording.stop', target.id);
       if (!uri || !target) throw new Error('Could not save this recording.');
       const duration = Math.min(180000, Math.max(1, Date.now() - talkStarted.current));
       const form = new FormData();
@@ -307,26 +334,71 @@ function AppContent() {
     setPlaybackRate(current => (current === 1 ? 1.5 : current === 1.5 ? 2 : 1));
   }, []);
 
+  function uploadToPresignedUrl(uploadUrl: string, fileUri: string, fileName: string, mimeType: string, onProgress: (pct: number) => void) {
+    return new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', mimeType);
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error('S3 upload failed (HTTP ' + xhr.status + ').'));
+      };
+      xhr.onerror = () => reject(new Error('Network error while uploading media.'));
+      xhr.send({ uri: fileUri, name: fileName, type: mimeType } as unknown as Blob);
+    });
+  }
+
   async function uploadMedia(targetId: string, fileUri: string, fileName: string, mimeType: string, mediaType: 'image' | 'video' | 'document', caption = '', durationMs?: number) {
     setMediaBusy(true);
+    setUploadProgress(0);
     try {
-      const form = new FormData();
-      form.append('file', { uri: fileUri, name: fileName, type: mimeType } as unknown as Blob);
-      form.append('type', mediaType);
-      if (caption.trim()) form.append('text_body', caption.trim());
-      if (durationMs && durationMs > 0) form.append('duration_ms', String(Math.round(durationMs)));
-      const response = await fetch(API + '/api/conversations/' + targetId + '/media/', {
-        method: 'POST', headers: { Authorization: 'Token ' + token, 'ngrok-skip-browser-warning': 'true' }, body: form,
-      });
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}));
-        throw new Error(result.detail || 'Unable to upload this file.');
+      let created: Message | null = null;
+      try {
+        const presign = await request('/api/conversations/' + targetId + '/media/presign/', 'POST', {
+          type: mediaType,
+          filename: fileName,
+          content_type: mimeType,
+        });
+        if (presign?.upload_url && presign?.key) {
+          await uploadToPresignedUrl(presign.upload_url, fileUri, fileName, presign.content_type || mimeType, pct => setUploadProgress(pct));
+          created = await request('/api/conversations/' + targetId + '/media/', 'POST', {
+            type: mediaType,
+            key: presign.key,
+            ...(caption.trim() ? { text_body: caption.trim() } : mediaType === 'document' ? { text_body: fileName } : {}),
+            ...(durationMs && durationMs > 0 ? { duration_ms: Math.round(durationMs) } : {}),
+          });
+        }
+      } catch {
+        created = null;
       }
-      const created: Message = await response.json();
-      if (selected?.id === targetId) setMessages(current => (current.some(m => m.id === created.id) ? current : [...current, created]));
+      if (!created) {
+        setUploadProgress(null);
+        const form = new FormData();
+        form.append('file', { uri: fileUri, name: fileName, type: mimeType } as unknown as Blob);
+        form.append('type', mediaType);
+        if (caption.trim()) form.append('text_body', caption.trim());
+        if (durationMs && durationMs > 0) form.append('duration_ms', String(Math.round(durationMs)));
+        const response = await fetch(API + '/api/conversations/' + targetId + '/media/', {
+          method: 'POST', headers: { Authorization: 'Token ' + token, 'ngrok-skip-browser-warning': 'true' }, body: form,
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.detail || 'Unable to upload this file.');
+        }
+        created = await response.json();
+      }
+      if (created && selected?.id === targetId) {
+        setMessages(current => (current.some(m => m.id === created!.id) ? current : [...current, created!]));
+      }
       loadConversations().catch(() => {});
     } finally {
       setMediaBusy(false);
+      setUploadProgress(null);
     }
   }
 
@@ -423,9 +495,151 @@ function AppContent() {
     const appSub = AppState.addEventListener('change', state => {
       if (state === 'active') processPendingTalkies().catch(() => {});
     });
-    const interval = setInterval(() => { if (AppState.currentState === 'active') processPendingTalkies().catch(() => {}); }, 30000);
-    return () => { listener.remove(); appSub.remove(); clearInterval(interval); };
+    return () => { listener.remove(); appSub.remove(); };
   }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    let attempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connect = () => {
+      if (!active) return;
+      const existing = wsRef.current;
+      if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) return;
+      const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        attempt = 0;
+      };
+
+      ws.onmessage = event => {
+        try {
+          const data = JSON.parse(event.data) as Record<string, unknown>;
+          if (data.type === 'message.created' && data.message && typeof data.message === 'object') {
+            const msg = data.message as Message & { conversation_id?: string };
+            const convId = msg.conversation_id || '';
+            if (convId) {
+              setLiveActivity(prev => {
+                if (!prev[convId]) return prev;
+                const next = { ...prev };
+                delete next[convId];
+                return next;
+              });
+            }
+            if (screenRef.current === 'chat' && selectedIdRef.current && convId === selectedIdRef.current) {
+              setMessages(current => (current.some(m => m.id === msg.id) ? current : [...current, msg]));
+              if (msg.sender_id !== meIdRef.current && !msg.read_at && !markedReadRef.current.has(msg.id)) {
+                markedReadRef.current.add(msg.id);
+                request('/api/conversations/' + convId + '/messages/' + msg.id + '/read/', 'POST').catch(() => {});
+              }
+            }
+            if (msg.type === 'voice') processPendingTalkies().catch(() => {});
+            loadConversations().catch(() => {});
+          } else if (data.type === 'receipt.updated') {
+            const msgId = typeof data.message_id === 'string' ? data.message_id : '';
+            if (msgId) {
+              setMessages(current =>
+                current.map(m =>
+                  m.id === msgId
+                    ? {
+                        ...m,
+                        ...(data.received_at ? { received_at: String(data.received_at) } : {}),
+                        ...(data.read_at ? { read_at: String(data.read_at) } : {}),
+                        ...(data.auto_played_at ? { auto_played_at: String(data.auto_played_at) } : {}),
+                      }
+                    : m
+                )
+              );
+            }
+          } else if (data.type === 'message.reacted') {
+            const msgId = typeof data.message_id === 'string' ? data.message_id : '';
+            const reactions = Array.isArray(data.reactions) ? (data.reactions as Message['reactions']) : [];
+            if (msgId) {
+              setMessages(current => current.map(m => (m.id === msgId ? { ...m, reactions } : m)));
+            }
+          } else if (data.type === 'friend_request.updated') {
+            loadRequests().catch(() => {});
+            loadConversations().catch(() => {});
+          } else if (data.type === 'live.activity') {
+            const convId = typeof data.conversation_id === 'string' ? data.conversation_id : '';
+            const ev = typeof data.event === 'string' ? data.event : '';
+            if (!convId) return;
+            if (ev === 'typing.start' || ev === 'recording.start') {
+              const kind = ev === 'typing.start' ? 'typing' : 'recording';
+              setLiveActivity(prev => ({ ...prev, [convId]: { kind, expiresAt: Date.now() + 4500 } }));
+            } else {
+              setLiveActivity(prev => {
+                if (!prev[convId]) return prev;
+                const next = { ...prev };
+                delete next[convId];
+                return next;
+              });
+            }
+          }
+        } catch {}
+      };
+
+      ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null;
+        if (!active) return;
+        const delay = Math.min(15000, 1000 * Math.pow(2, attempt));
+        attempt += 1;
+        reconnectTimer = setTimeout(() => {
+          if (active && AppState.currentState === 'active') connect();
+        }, delay);
+      };
+
+      ws.onerror = () => {
+        try { ws.close(); } catch {}
+      };
+    };
+
+    connect();
+    const appSub = AppState.addEventListener('change', state => {
+      if (state === 'active') connect();
+    });
+
+    return () => {
+      active = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      appSub.remove();
+      if (wsRef.current) {
+        try { wsRef.current.close(); } catch {}
+        wsRef.current = null;
+      }
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!isTalking) return;
+    const convId = talkTarget.current?.id;
+    if (!convId) return;
+    const timer = setInterval(() => sendWsEvent('recording.start', convId), 3000);
+    return () => clearInterval(timer);
+  }, [isTalking]);
+
+  useEffect(() => {
+    const entries = Object.entries(liveActivity);
+    if (!entries.length) return;
+    const now = Date.now();
+    const soonest = Math.min(...entries.map(([, v]) => Math.max(100, v.expiresAt - now)));
+    const timer = setTimeout(() => {
+      const ts = Date.now();
+      setLiveActivity(prev => {
+        const next: typeof prev = {};
+        let changed = false;
+        for (const [k, v] of Object.entries(prev)) {
+          if (v.expiresAt > ts) next[k] = v;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }, soonest);
+    return () => clearTimeout(timer);
+  }, [liveActivity]);
 
   async function loadConversations() {
     const result: Conversation[] = await request('/api/conversations/');
@@ -440,17 +654,27 @@ function AppContent() {
   }
 
   async function loadMessages(id: string) {
-    const incomingList: Message[] = await request('/api/conversations/' + id + '/messages/?limit=80');
+    const incomingList: Message[] = await request('/api/conversations/' + id + '/messages/?limit=50');
+    if (firstUnreadCheckedRef.current !== id) {
+      firstUnreadCheckedRef.current = id;
+      const firstUnread = incomingList.find(m => m.sender_id !== me?.id && !m.read_at);
+      setFirstUnreadId(firstUnread ? firstUnread.id : null);
+      setHasMoreOlder(incomingList.length >= 50);
+    }
     setMessages(current => {
       const optimistics = current.filter(m => m.optimistic);
-      const merged = optimistics.length ? [...incomingList, ...optimistics] : incomingList;
+      const olderIds = new Set(current.map(m => m.id));
+      const preservedOlder = current.filter(m => !m.optimistic && !incomingList.some(inc => inc.id === m.id) && olderIds.has(m.id));
+      const mergedBase = preservedOlder.length ? [...preservedOlder, ...incomingList] : incomingList;
+      const merged = optimistics.length ? [...mergedBase, ...optimistics] : mergedBase;
       if (
         current.length === merged.length &&
         current.every((m, idx) =>
           m.id === merged[idx].id &&
           m.read_at === merged[idx].read_at &&
           m.received_at === merged[idx].received_at &&
-          m.auto_played_at === merged[idx].auto_played_at
+          m.auto_played_at === merged[idx].auto_played_at &&
+          JSON.stringify(m.reactions || []) === JSON.stringify(merged[idx].reactions || [])
         )
       ) {
         return current;
@@ -459,10 +683,42 @@ function AppContent() {
     });
     const unread = incomingList.filter(m => m.sender_id !== me?.id && !m.read_at && !markedReadRef.current.has(m.id));
     if (unread.length) {
+      setConversations(current => current.map(c => (c.id === id ? { ...c, unread_count: 0 } : c)));
       unread.forEach(m => {
         markedReadRef.current.add(m.id);
         request('/api/conversations/' + id + '/messages/' + m.id + '/read/', 'POST').catch(() => {});
       });
+    }
+  }
+
+  async function loadOlderMessages() {
+    if (!selected || !hasMoreOlder || loadingOlder || !messages.length) return;
+    const oldest = messages.find(m => !m.optimistic);
+    if (!oldest) return;
+    setLoadingOlder(true);
+    try {
+      const older: Message[] = await request(
+        '/api/conversations/' + selected.id + '/messages/?limit=50&before=' + encodeURIComponent(oldest.sent_at)
+      );
+      setHasMoreOlder(older.length >= 50);
+      if (older.length) {
+        setMessages(current => {
+          const existing = new Set(current.map(m => m.id));
+          const uniqueOlder = older.filter(m => !existing.has(m.id));
+          return uniqueOlder.length ? [...uniqueOlder, ...current] : current;
+        });
+      }
+    } catch {
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  async function reactToMessage(messageId: string, emoji: string) {
+    if (!selected) return;
+    const res = await request('/api/conversations/' + selected.id + '/messages/' + messageId + '/react/', 'POST', { emoji });
+    if (res && Array.isArray(res.reactions)) {
+      setMessages(current => current.map(m => (m.id === messageId ? { ...m, reactions: res.reactions } : m)));
     }
   }
 
@@ -484,6 +740,8 @@ function AppContent() {
     };
     setText('');
     setReplyingTo(null);
+    if (typingStopTimerRef.current) { clearTimeout(typingStopTimerRef.current); typingStopTimerRef.current = null; }
+    sendWsEvent('typing.stop', convId);
     setMessages(current => [...current, optimistic]);
     try {
       const created: Message = await request('/api/conversations/' + convId + '/messages/', 'POST', {
@@ -616,6 +874,10 @@ function AppContent() {
     if (screen === 'requests') { setScreen(requestReturn); return true; }
     if (screen === 'chat') {
       if (isTalking || isLocked) cancelTalkie().catch(() => {});
+      firstUnreadCheckedRef.current = null;
+      setFirstUnreadId(null);
+      setHasMoreOlder(false);
+      setReactionTarget(null);
       setSelected(null); setMessages([]); setScreen(chatReturn); loadConversations().catch(() => {});
       return true;
     }
@@ -647,10 +909,8 @@ function AppContent() {
 
   useEffect(() => {
     if (!token) return;
-    const update = () => { loadRequests().catch(() => {}); if (screen === 'friends' || screen === 'requests') refreshRelationships().catch(() => {}); };
-    update();
-    const timer = setInterval(update, 30000);
-    return () => clearInterval(timer);
+    loadRequests().catch(() => {});
+    if (screen === 'friends' || screen === 'requests') refreshRelationships().catch(() => {});
   }, [token, screen, people.length]);
 
   useEffect(() => {
@@ -678,9 +938,8 @@ function AppContent() {
       } catch {}
     };
     refresh();
-    const timer = setInterval(() => { if (AppState.currentState === 'active') refresh(); }, 30000);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
-    return () => { active = false; clearInterval(timer); subscription.remove(); };
+    return () => { active = false; subscription.remove(); };
   }, [token, screen]);
 
   useEffect(() => {
@@ -694,9 +953,8 @@ function AppContent() {
   useEffect(() => {
     if (!token || !selected || screen !== 'chat') return;
     loadMessages(selected.id).catch(() => {});
-    const timer = setInterval(() => { if (AppState.currentState === 'active') loadMessages(selected.id).catch(() => {}); }, 30000);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') loadMessages(selected.id).catch(() => {}); });
-    return () => { clearInterval(timer); subscription.remove(); };
+    return () => { subscription.remove(); };
   }, [token, selected?.id, screen]);
 
   const reversedMessages = useMemo(() => [...messages].reverse(), [messages]);
@@ -727,8 +985,18 @@ function AppContent() {
   const firstName = titleName.trim().split(/\s+/)[0] || 'friend';
   const lastTheirMessage = [...messages].reverse().find(item => item.sender_id !== me?.id);
   const lastHeardTime = formatChatTime(lastTheirMessage?.sent_at);
-  const chatSubtitle = isTalking ? 'Recording Talkie…' : receiving ? (lastHeardTime ? `Live · last heard ${lastHeardTime}` : 'Live') : 'Walkie Talkie OFF';
+  const selectedActivity = selected ? liveActivity[selected.id]?.kind || null : null;
+  const chatSubtitle = isTalking
+    ? 'Recording Talkie…'
+    : selectedActivity === 'recording'
+      ? 'recording Talkie…'
+      : selectedActivity === 'typing'
+        ? 'typing…'
+        : receiving
+          ? (lastHeardTime ? `Live · last heard ${lastHeardTime}` : 'Live')
+          : 'Walkie Talkie OFF';
   const homeName = resolveName(homeTarget?.contact.phone, homeTarget?.contact.name);
+  const homeActivity = homeTarget ? liveActivity[homeTarget.id]?.kind || null : null;
 
   const talkButton = (target: Conversation, compact = false) => (
     <HoldToTalkButton
@@ -808,6 +1076,7 @@ function AppContent() {
             isLocked={isLocked}
             isCanceling={isCanceling}
             talkieBusy={talkieBusy}
+            remoteActivity={homeActivity}
             recorder={recorder}
             resolveName={resolveName}
             onChangeQuery={setChatQuery}
@@ -885,12 +1154,16 @@ function AppContent() {
             isCanceling={isCanceling}
             talkieBusy={talkieBusy}
             mediaBusy={mediaBusy}
+            uploadProgress={uploadProgress}
+            loadingOlder={loadingOlder}
+            firstUnreadId={firstUnreadId}
             refreshing={refreshing}
             reversedMessages={reversedMessages}
             playingId={playingId}
             playProgress={playProgress}
             playbackRate={playbackRate}
             replyingTo={replyingTo}
+            reactionTarget={reactionTarget}
             text={text}
             attachOpen={attachOpen}
             viewerImage={viewerImage}
@@ -900,11 +1173,29 @@ function AppContent() {
             onBack={goBack}
             onToggleReceiving={() => run(toggleReceiving)}
             onRefresh={() => pullRefresh(() => loadMessages(selected.id))}
+            onLoadOlder={() => { loadOlderMessages().catch(() => {}); }}
             onPlayTalkie={messageId => { handlePlayTalkie(selected.id, messageId); }}
             onCycleSpeed={cyclePlaybackRate}
             onOpenMedia={item => { run(() => handleOpenMedia(item)); }}
             onSetReplyingTo={setReplyingTo}
-            onChangeText={setText}
+            onOpenReactions={msg => setReactionTarget(msg)}
+            onCloseReactions={() => setReactionTarget(null)}
+            onReact={(messageId, emoji) => { run(() => reactToMessage(messageId, emoji)); }}
+            onChangeText={value => {
+              setText(value);
+              if (value.trim().length > 0) {
+                const now = Date.now();
+                if (now - lastTypingSentRef.current > 2000) {
+                  lastTypingSentRef.current = now;
+                  sendWsEvent('typing.start', selected.id);
+                }
+                if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+                typingStopTimerRef.current = setTimeout(() => sendWsEvent('typing.stop', selected.id), 2500);
+              } else {
+                if (typingStopTimerRef.current) { clearTimeout(typingStopTimerRef.current); typingStopTimerRef.current = null; }
+                sendWsEvent('typing.stop', selected.id);
+              }
+            }}
             onSendText={sendTextMessage}
             onCancelTalkie={() => { cancelTalkie().catch(() => {}); }}
             onFinishTalkie={() => { finishTalkie().catch(() => {}); }}

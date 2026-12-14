@@ -222,7 +222,7 @@ export const MessageBubble = React.memo(function MessageBubble({
               </View>
             ) : item.type === 'image' ? (
               <View>
-                <Pressable onPress={() => onOpenMedia(item)} style={styles.mediaImageWrap}>
+                <Pressable onPress={() => onOpenMedia(item)} onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }} delayLongPress={260} style={styles.mediaImageWrap}>
                   {item.media_url ? (
                     <Image source={{ uri: item.media_url }} style={styles.mediaImage} resizeMode="cover" />
                   ) : (
@@ -246,7 +246,7 @@ export const MessageBubble = React.memo(function MessageBubble({
               </View>
             ) : item.type === 'video' ? (
               <View>
-                <Pressable onPress={() => onOpenMedia(item)} style={styles.videoCard}>
+                <Pressable onPress={() => onOpenMedia(item)} onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }} delayLongPress={260} style={styles.videoCard}>
                   {item.media_url ? <VideoThumbPreview uri={item.media_url} /> : null}
                   <View style={styles.videoOverlay}>
                     <View style={styles.videoPlayCircle}>
@@ -273,7 +273,7 @@ export const MessageBubble = React.memo(function MessageBubble({
               </View>
             ) : item.type === 'document' ? (
               <View>
-                <Pressable onPress={() => onOpenMedia(item)} style={[styles.docCard, isMine && styles.docCardMine]}>
+                <Pressable onPress={() => onOpenMedia(item)} onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }} delayLongPress={260} style={[styles.docCard, isMine && styles.docCardMine]}>
                   <View style={[styles.docIconWrap, isMine && styles.docIconWrapMine]}>
                     <Ionicons
                       name={isAudioFileName(item.text_body) ? 'musical-notes' : 'document-text'}

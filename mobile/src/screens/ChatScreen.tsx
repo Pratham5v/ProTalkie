@@ -339,17 +339,6 @@ export function ChatScreen({
                   );
                 })}
               </View>
-              <Pressable
-                onPress={() => {
-                  const target = reactionTarget;
-                  onCloseReactions();
-                  onSetReplyingTo(target);
-                }}
-                style={({ pressed }) => [styles.reactionReplyBtn, pressed && styles.pressed]}
-              >
-                <Ionicons name="arrow-undo-outline" size={16} color="#1f1f1f" />
-                <Text style={styles.reactionReplyText}>Reply</Text>
-              </Pressable>
             </View>
           </Pressable>
         </Modal>

@@ -189,11 +189,9 @@ export const styles=StyleSheet.create({
  reactionCount:{fontSize:11,fontWeight:'700',color:'#54656f'},
  reactionCountMine:{color:'#008069'},
  reactionModalBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.28)',alignItems:'center',justifyContent:'center',paddingHorizontal:24},
- reactionSheet:{backgroundColor:'#ffffff',borderRadius:22,padding:14,gap:10,alignItems:'center',shadowColor:'#000',shadowOpacity:0.15,shadowRadius:12,shadowOffset:{width:0,height:4},elevation:8},
+ reactionSheet:{backgroundColor:'#ffffff',borderRadius:28,paddingHorizontal:12,paddingVertical:10,alignItems:'center',shadowColor:'#000',shadowOpacity:0.15,shadowRadius:12,shadowOffset:{width:0,height:4},elevation:8},
  reactionEmojiRow:{flexDirection:'row',alignItems:'center',gap:6},
  reactionOptionBtn:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:'#f6f4ef'},
  reactionOptionBtnActive:{backgroundColor:'#eafbf5',borderWidth:1.5,borderColor:'#00a884'},
  reactionOptionEmoji:{fontSize:22},
- reactionReplyBtn:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:16,paddingVertical:8,borderRadius:14,backgroundColor:'#f5f3ee'},
- reactionReplyText:{fontSize:13,fontWeight:'700',color:'#1f1f1f'},
 });

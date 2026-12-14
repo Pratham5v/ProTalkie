@@ -1,6 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
+import { isQuietActiveNow, loadQuietMode } from './src/quietMode';
 
 const API = (process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:8000').replace(/\/$/, '');
 export const SESSION_KEY = 'walkie_session';
@@ -134,9 +135,15 @@ export async function handleTalkiePush(data?: TalkiePushData | Record<string, un
   if (!session) return;
   const token = (JSON.parse(session) as {token:string}).token;
   rememberHandled(messageId);
-  const enabled = (await SecureStore.getItemAsync(RECEIVE_KEY)) !== 'false';
+  const [enabledFlag, chirpFlag, quiet] = await Promise.all([
+    SecureStore.getItemAsync(RECEIVE_KEY),
+    SecureStore.getItemAsync(CHIRP_KEY),
+    loadQuietMode(),
+  ]);
+  const quietNow = isQuietActiveNow(quiet);
+  const enabled = !quietNow && enabledFlag !== 'false';
   if (enabled) {
-    const chirp = (await SecureStore.getItemAsync(CHIRP_KEY)) !== 'false';
+    const chirp = !(quietNow && quiet.silenceChirp) && chirpFlag !== 'false';
     await inPlaybackQueue(async () => {
       if (chirp) await playChirp('in');
       await playUrl(url, durationMs);
@@ -161,9 +168,15 @@ export function processPendingTalkies(): Promise<void> {
       for (const item of pending) {
         if (handledIds.has(item.id)) continue;
         rememberHandled(item.id);
-        const enabled = (await SecureStore.getItemAsync(RECEIVE_KEY)) !== 'false';
+        const [enabledFlag, chirpFlag, quiet] = await Promise.all([
+          SecureStore.getItemAsync(RECEIVE_KEY),
+          SecureStore.getItemAsync(CHIRP_KEY),
+          loadQuietMode(),
+        ]);
+        const quietNow = isQuietActiveNow(quiet);
+        const enabled = !quietNow && enabledFlag !== 'false';
         if (enabled) {
-          const chirp = (await SecureStore.getItemAsync(CHIRP_KEY)) !== 'false';
+          const chirp = !(quietNow && quiet.silenceChirp) && chirpFlag !== 'false';
           if (chirp) await inPlaybackQueue(() => playChirp('in'));
           if (item.url) {
             await inPlaybackQueue(() => playUrl(item.url!, item.duration_ms || 3000));

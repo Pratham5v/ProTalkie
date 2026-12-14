@@ -5,6 +5,7 @@ import { OnboardingSteps, PrimaryButton, ScreenHeader } from '../components/Comm
 import { Contact } from '../types';
 import { getInitials } from '../utils';
 import { styles } from '../styles';
+import { QuietModeConfig, getQuietSubtitle, isQuietActiveNow } from '../quietMode';
 
 export function PhoneScreen({
   country,
@@ -177,6 +178,8 @@ export function ProfileScreen({
   onSignOut,
   relayEnabled,
   onToggleRelay,
+  quietMode,
+  onOpenQuietMode,
 }: {
   me: Contact | null;
   profileName: string;
@@ -193,14 +196,23 @@ export function ProfileScreen({
   onSignOut: () => void;
   relayEnabled: boolean;
   onToggleRelay: (value: boolean) => void;
+  quietMode: QuietModeConfig;
+  onOpenQuietMode: () => void;
 }) {
+  const isRelay = Boolean(relayEnabled && profileReturn);
+  const quietNow = isQuietActiveNow(quietMode);
   return (
     <>
       {profileReturn ? (
         <ScreenHeader
           title="Profile & Settings"
           onBack={onBack}
-          right={<View style={styles.headerBrand}><MaterialCommunityIcons name="radio-handheld" size={17} color="#dc0909" /></View>}
+          relayMode={isRelay}
+          right={
+            <View style={[styles.headerBrand, isRelay && { backgroundColor: '#ffda39' }]}>
+              {isRelay ? <Ionicons name="pulse" size={17} color="#191a19" /> : <MaterialCommunityIcons name="radio-handheld" size={17} color="#dc0909" />}
+            </View>
+          }
         />
       ) : (
         <View style={styles.header}>
@@ -211,23 +223,23 @@ export function ProfileScreen({
           </View>
         </View>
       )}
-      <View style={styles.authScreen}>
+      <View style={[styles.authScreen, isRelay && { backgroundColor: '#141513' }]}>
         {!profileReturn && <OnboardingSteps step={3} />}
         <ScrollView style={styles.flex} contentContainerStyle={styles.authBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.profileHero}>
-            <View style={styles.profileHeroAvatar}>
-              <Text style={styles.profileHeroAvatarText}>{getInitials(profileName || '?')}</Text>
+            <View style={[styles.profileHeroAvatar, isRelay && { backgroundColor: '#2a2b27', borderColor: '#ffda39', borderWidth: 2 }]}>
+              <Text style={[styles.profileHeroAvatarText, isRelay && { color: '#ffda39' }]}>{getInitials(profileName || '?')}</Text>
             </View>
-            <View style={styles.stepPill}><Text style={styles.stepPillText}>{profileReturn ? 'ACCOUNT' : 'STEP 3 OF 3'}</Text></View>
+            <View style={[styles.stepPill, isRelay && { backgroundColor: '#2a2b27' }]}><Text style={[styles.stepPillText, isRelay && { color: '#ffda39' }]}>{profileReturn ? 'ACCOUNT' : 'STEP 3 OF 3'}</Text></View>
           </View>
-          <Text style={styles.authHeading}>{profileReturn ? 'Your profile' : 'What should we\ncall you?'}</Text>
-          <Text style={styles.authDescription}>{profileReturn ? `Signed in as ${me?.phone}` : `Your name is shown to friends instead of just ${me?.phone}.`}</Text>
-          <Text style={styles.fieldLabel}>DISPLAY NAME</Text>
-          <View style={styles.phoneField}>
+          <Text style={[styles.authHeading, isRelay && { color: '#faf9f5' }]}>{profileReturn ? 'Your profile' : 'What should we\ncall you?'}</Text>
+          <Text style={[styles.authDescription, isRelay && { color: '#9a9c95' }]}>{profileReturn ? `Signed in as ${me?.phone}` : `Your name is shown to friends instead of just ${me?.phone}.`}</Text>
+          <Text style={[styles.fieldLabel, isRelay && { color: '#9a9c95' }]}>DISPLAY NAME</Text>
+          <View style={[styles.phoneField, isRelay && { backgroundColor: '#20211e', borderColor: '#32332f' }]}>
             <TextInput
-              style={styles.phoneInput}
+              style={[styles.phoneInput, isRelay && { color: '#faf9f5' }]}
               placeholder="Enter your name"
-              placeholderTextColor="#a4a4a4"
+              placeholderTextColor={isRelay ? '#6e706a' : '#a4a4a4'}
               value={profileName}
               onChangeText={onChangeName}
               autoCapitalize="words"
@@ -244,78 +256,90 @@ export function ProfileScreen({
             )}
           </View>
           {profileReturn && (
-            <View style={styles.settingsCard}>
-              <Text style={styles.settingsCardTitle}>WALKIE-TALKIE & ACCOUNT</Text>
-              <View style={styles.settingsRow}>
+            <View style={[styles.settingsCard, isRelay && { backgroundColor: '#20211e', borderColor: '#32332f' }]}>
+              <Text style={[styles.settingsCardTitle, isRelay && { color: '#9a9c95' }]}>WALKIE-TALKIE & ACCOUNT</Text>
+              <View style={[styles.settingsRow, isRelay && { borderBottomColor: '#2c2d29' }]}>
                 <View style={[styles.settingsRowLeft, styles.flex]}>
-                  <View style={styles.settingsIcon}><Ionicons name="color-palette-outline" size={17} color="#262626" /></View>
+                  <View style={[styles.settingsIcon, isRelay && { backgroundColor: '#2a2b27' }]}><Ionicons name="color-palette-outline" size={17} color={isRelay ? '#ffda39' : '#262626'} /></View>
                   <View style={styles.flex}>
-                    <Text style={styles.settingsRowLabel}>Relay interface</Text>
-                    <Text style={styles.settingsRowSub}>{relayEnabled ? 'Radio, Chats and People' : 'Classic interface active'}</Text>
+                    <Text style={[styles.settingsRowLabel, isRelay && { color: '#faf9f5' }]}>Relay interface</Text>
+                    <Text style={[styles.settingsRowSub, isRelay && { color: '#9a9c95' }]}>{relayEnabled ? 'Radio, Chats and People' : 'Classic interface active'}</Text>
                   </View>
                 </View>
                 <Switch accessibilityLabel="Relay interface" value={relayEnabled} onValueChange={onToggleRelay}
                   trackColor={{ false: '#d4d0c8', true: '#ffda39' }} thumbColor="#ffffff" />
               </View>
-              <Pressable onPress={onToggleReceiving} style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>
+              <Pressable onPress={onToggleReceiving} style={({ pressed }) => [styles.settingsRow, isRelay && { borderBottomColor: '#2c2d29' }, pressed && styles.pressed]}>
                 <View style={styles.settingsRowLeft}>
-                  <View style={[styles.settingsIcon, receiving && styles.settingsIconLive]}>
-                    <MaterialCommunityIcons name="radio-handheld" size={17} color={receiving ? '#16a34a' : '#7a746c'} />
+                  <View style={[styles.settingsIcon, isRelay && { backgroundColor: '#2a2b27' }, receiving && !isRelay && styles.settingsIconLive]}>
+                    <MaterialCommunityIcons name="radio-handheld" size={17} color={receiving ? (isRelay ? '#ffda39' : '#16a34a') : (isRelay ? '#7a7c75' : '#7a746c')} />
                   </View>
                   <View>
-                    <Text style={styles.settingsRowLabel}>Auto-play Talkies</Text>
-                    <Text style={styles.settingsRowSub}>{receiving ? 'Live · Incoming voice plays automatically' : 'Paused · Saved in chat only'}</Text>
+                    <Text style={[styles.settingsRowLabel, isRelay && { color: '#faf9f5' }]}>Auto-play Talkies</Text>
+                    <Text style={[styles.settingsRowSub, isRelay && { color: '#9a9c95' }]}>{receiving ? 'Live · Incoming voice plays automatically' : 'Paused · Saved in chat only'}</Text>
                   </View>
                 </View>
                 <Switch
                   value={receiving}
                   onValueChange={onToggleReceiving}
-                  trackColor={{ false: '#d4d0c8', true: '#2fb344' }}
+                  trackColor={{ false: '#3a3b36', true: isRelay ? '#ffda39' : '#2fb344' }}
                   thumbColor="#ffffff"
                 />
               </Pressable>
-              <Pressable onPress={onToggleChirp} style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>
+              <Pressable onPress={onOpenQuietMode} style={({ pressed }) => [styles.settingsRow, isRelay && { borderBottomColor: '#2c2d29' }, pressed && styles.pressed]}>
+                <View style={[styles.settingsRowLeft, styles.flex]}>
+                  <View style={[styles.settingsIcon, isRelay && { backgroundColor: '#2a2b27' }, quietNow && !isRelay && styles.settingsIconLive]}>
+                    <Ionicons name={quietMode.enabled ? 'moon' : 'moon-outline'} size={17} color={quietMode.enabled ? (isRelay ? '#ffda39' : '#16a34a') : (isRelay ? '#7a7c75' : '#7a746c')} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={[styles.settingsRowLabel, isRelay && { color: '#faf9f5' }]}>Quiet Mode</Text>
+                    <Text numberOfLines={1} style={[styles.settingsRowSub, isRelay && { color: '#9a9c95' }]}>{getQuietSubtitle(quietMode)}</Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={isRelay ? '#9a9c95' : '#b5afa6'} />
+              </Pressable>
+              <Pressable onPress={onToggleChirp} style={({ pressed }) => [styles.settingsRow, isRelay && { borderBottomColor: '#2c2d29' }, pressed && styles.pressed]}>
                 <View style={styles.settingsRowLeft}>
-                  <View style={[styles.settingsIcon, chirpEnabled && styles.settingsIconLive]}>
-                    <Ionicons name="pulse" size={17} color={chirpEnabled ? '#16a34a' : '#7a746c'} />
+                  <View style={[styles.settingsIcon, isRelay && { backgroundColor: '#2a2b27' }, chirpEnabled && !isRelay && styles.settingsIconLive]}>
+                    <Ionicons name="pulse" size={17} color={chirpEnabled ? (isRelay ? '#ffda39' : '#16a34a') : (isRelay ? '#7a7c75' : '#7a746c')} />
                   </View>
                   <View>
-                    <Text style={styles.settingsRowLabel}>Radio chirp</Text>
-                    <Text style={styles.settingsRowSub}>{chirpEnabled ? 'Plays squelch tone before & after Talkies' : 'Silent transitions'}</Text>
+                    <Text style={[styles.settingsRowLabel, isRelay && { color: '#faf9f5' }]}>Radio chirp</Text>
+                    <Text style={[styles.settingsRowSub, isRelay && { color: '#9a9c95' }]}>{chirpEnabled ? 'Plays squelch tone before & after Talkies' : 'Silent transitions'}</Text>
                   </View>
                 </View>
                 <Switch
                   value={chirpEnabled}
                   onValueChange={onToggleChirp}
-                  trackColor={{ false: '#d4d0c8', true: '#2fb344' }}
+                  trackColor={{ false: '#3a3b36', true: isRelay ? '#ffda39' : '#2fb344' }}
                   thumbColor="#ffffff"
                 />
               </Pressable>
-              <Pressable disabled={busy} onPress={onSendTestNotification} style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>
+              <Pressable disabled={busy} onPress={onSendTestNotification} style={({ pressed }) => [styles.settingsRow, isRelay && { borderBottomColor: '#2c2d29' }, pressed && styles.pressed]}>
                 <View style={styles.settingsRowLeft}>
-                  <View style={styles.settingsIcon}><Ionicons name="notifications-outline" size={17} color="#c81414" /></View>
+                  <View style={[styles.settingsIcon, isRelay && { backgroundColor: '#2a2b27' }]}><Ionicons name="notifications-outline" size={17} color={isRelay ? '#ffda39' : '#c81414'} /></View>
                   <View>
-                    <Text style={styles.settingsRowLabel}>Test Android notification</Text>
-                    <Text style={styles.settingsRowSub}>Verify FCM push delivery</Text>
+                    <Text style={[styles.settingsRowLabel, isRelay && { color: '#faf9f5' }]}>Test Android notification</Text>
+                    <Text style={[styles.settingsRowSub, isRelay && { color: '#9a9c95' }]}>Verify FCM push delivery</Text>
                   </View>
                 </View>
-                <Text style={styles.notificationAction}>{busy ? 'Sending…' : 'Send'}</Text>
+                <Text style={[styles.notificationAction, isRelay && { color: '#ffda39' }]}>{busy ? 'Sending…' : 'Send'}</Text>
               </Pressable>
               <Pressable onPress={onSignOut} style={({ pressed }) => [styles.settingsRow, styles.settingsRowLast, pressed && styles.pressed]}>
                 <View style={styles.settingsRowLeft}>
-                  <View style={[styles.settingsIcon, styles.settingsIconDanger]}><Ionicons name="log-out-outline" size={17} color="#b91c1c" /></View>
+                  <View style={[styles.settingsIcon, styles.settingsIconDanger, isRelay && { backgroundColor: '#2e1a1a' }]}><Ionicons name="log-out-outline" size={17} color={isRelay ? '#f87171' : '#b91c1c'} /></View>
                   <View>
-                    <Text style={[styles.settingsRowLabel, styles.settingsDangerText]}>Sign out</Text>
-                    <Text style={styles.settingsRowSub}>{me?.phone}</Text>
+                    <Text style={[styles.settingsRowLabel, styles.settingsDangerText, isRelay && { color: '#f87171' }]}>Sign out</Text>
+                    <Text style={[styles.settingsRowSub, isRelay && { color: '#9a9c95' }]}>{me?.phone}</Text>
                   </View>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color="#b5afa6" />
+                <Ionicons name="chevron-forward" size={16} color={isRelay ? '#9a9c95' : '#b5afa6'} />
               </Pressable>
             </View>
           )}
         </ScrollView>
-        <View style={styles.bottom}>
-          <PrimaryButton label={profileReturn ? 'Save changes' : 'Finish & start chatting'} onPress={onSave} disabled={profileName.trim().length === 0} busy={busy} />
+        <View style={[styles.bottom, isRelay && { backgroundColor: '#141513', borderTopColor: '#2e2f2b' }]}>
+          <PrimaryButton label={profileReturn ? 'Save changes' : 'Finish & start chatting'} onPress={onSave} disabled={profileName.trim().length === 0} busy={busy} relayMode={isRelay} />
         </View>
       </View>
     </>

@@ -56,5 +56,5 @@ export type Message = {
   is_read?: boolean;
   optimistic?: boolean;
 };
-export type Screen = 'welcome' | 'phone' | 'otp' | 'profile' | 'chats' | 'friends' | 'requests' | 'chat';
+export type Screen = 'welcome' | 'phone' | 'otp' | 'profile' | 'quiet' | 'chats' | 'friends' | 'requests' | 'chat';
 export type FriendRequest = { id: string; sender?: Contact; recipient?: Contact };

@@ -16,10 +16,12 @@ import { styles } from './src/styles';
 import { HoldToTalkButton } from './src/components/HoldToTalkButton';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { OtpScreen, PhoneScreen, ProfileScreen } from './src/screens/AuthScreens';
+import { QuietModeScreen } from './src/screens/QuietModeScreen';
 import { ChatsScreen } from './src/screens/ChatsScreen';
 import { FriendsScreen, RequestsScreen } from './src/screens/FriendsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { relay, RelayChats, RelayNav, RelayPeople, RelayRadio, RelayTab } from './src/screens/RelayScreens';
+import { DEFAULT_QUIET_MODE, QuietModeConfig, loadQuietMode, saveQuietMode } from './src/quietMode';
 
 const RELAY_INTERFACE_KEY = 'relay-interface-enabled';
 
@@ -34,7 +36,7 @@ function AppContent() {
   const [relayEnabled, setRelayEnabled] = useState(false);
   const [relayTab, setRelayTab] = useState<RelayTab>('radio');
   const [radioChoice, setRadioChoice] = useState<Conversation | null>(null);
-  const [radioReplay, setRadioReplay] = useState<{ conversationId: string; message: Message | null } | null>(null);
+  const [radioReplayMap, setRadioReplayMap] = useState<Record<string, Message | null>>({});
   const [country, setCountry] = useState(COUNTRIES[0]);
   const [countryPicker, setCountryPicker] = useState(false);
   const [isDemo, setIsDemo] = useState(false);
@@ -69,6 +71,7 @@ function AppContent() {
   const [homeTarget, setHomeTarget] = useState<Conversation | null>(null);
   const [receiving, setReceiving] = useState(true);
   const [chirpEnabled, setChirpEnabled] = useState(true);
+  const [quietMode, setQuietMode] = useState<QuietModeConfig>(DEFAULT_QUIET_MODE);
   const [talkieBusy, setTalkieBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -208,7 +211,7 @@ function AppContent() {
     if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
     setLiveActivity({});
     setRadioChoice(null);
-    setRadioReplay(null);
+    setRadioReplayMap({});
     setRelayTab('radio');
     setToken(''); setMe(null); setIsDemo(false); setPeople([]); setSynced(false); setConversations([]); setIncoming([]); setOutgoing([]);
     if (deviceToken) request('/api/notifications/android-device/', 'DELETE', { token: deviceToken }).catch(() => {});
@@ -485,16 +488,18 @@ function AppContent() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [saved, enabled, chirp, cachedNames, cachedConvos] = await Promise.all([
+      const [saved, enabled, chirp, cachedNames, cachedConvos, savedQuiet] = await Promise.all([
         SecureStore.getItemAsync(SESSION_KEY),
         SecureStore.getItemAsync(RECEIVE_KEY),
         SecureStore.getItemAsync(CHIRP_KEY),
         SecureStore.getItemAsync(CONTACT_NAMES_KEY),
         loadCachedConversations(),
+        loadQuietMode(),
       ]);
       if (!active) return;
       setReceiving(enabled !== 'false');
       setChirpEnabled(chirp !== 'false');
+      setQuietMode(savedQuiet);
       if (cachedNames) { try { setContactNames(JSON.parse(cachedNames)); } catch {} }
       if (cachedConvos.length > 0) {
         setConversations(cachedConvos);
@@ -921,6 +926,7 @@ function AppContent() {
     }
     if (screen === 'phone') { setScreen('welcome'); return true; }
     if (screen === 'otp') { setOtp(''); setScreen('phone'); return true; }
+    if (screen === 'quiet') { setScreen('profile'); return true; }
     if (screen === 'profile' && profileReturn) { setScreen(profileReturn); setProfileReturn(null); return true; }
     if (screen === 'friends') { setScreen('chats'); return true; }
     if (screen === 'requests') { setScreen(requestReturn); return true; }
@@ -1059,7 +1065,7 @@ function AppContent() {
   const radioId = radioTarget?.id;
   const radioLastSentAt = radioTarget?.last_message?.sent_at;
   const radioRecording = radioView && (isTalking || isLocked);
-  const latestTalkie = radioReplay?.conversationId === radioId ? radioReplay?.message ?? null : null;
+  const latestTalkie = radioId && radioId in radioReplayMap ? radioReplayMap[radioId] : null;
 
   useEffect(() => {
     if (!radioView || !radioId || !token) return;
@@ -1068,7 +1074,7 @@ function AppContent() {
       if (!active) return;
       const latest = items.reduce<Message | null>((found, item) =>
         item.type === 'voice' && (!found || item.sent_at > found.sent_at) ? item : found, null);
-      setRadioReplay({ conversationId: radioId, message: latest });
+      setRadioReplayMap(prev => (prev[radioId]?.id === latest?.id && radioId in prev ? prev : { ...prev, [radioId]: latest }));
     }).catch(() => {});
     return () => { active = false; };
   }, [radioView, radioId, radioLastSentAt, token]);
@@ -1135,8 +1141,8 @@ function AppContent() {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, radioView && { backgroundColor: radioRecording ? relay.yellow : relay.radio }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={radioView && !radioRecording ? 'light-content' : 'dark-content'} />
+    <SafeAreaView style={[styles.safe, relayEnabled && { backgroundColor: relay.radio }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={relayEnabled ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {screen === 'welcome' && <WelcomeScreen onGetStarted={() => setScreen('phone')} />}
         {screen === 'phone' && (
@@ -1183,10 +1189,26 @@ function AppContent() {
             onSignOut={confirmSignOut}
             relayEnabled={relayEnabled}
             onToggleRelay={value => run(() => updateRelayInterface(value))}
+            quietMode={quietMode}
+            onOpenQuietMode={() => setScreen('quiet')}
+          />
+        )}
+        {screen === 'quiet' && (
+          <QuietModeScreen
+            config={quietMode}
+            relayMode={relayEnabled}
+            onBack={goBack}
+            onSave={next => run(async () => {
+              await saveQuietMode(next);
+              setQuietMode(next);
+              setScreen('profile');
+            })}
           />
         )}
         {radioView && <RelayRadio
           target={radioTarget} name={resolveName(radioTarget?.contact.phone, radioTarget?.contact.name)}
+          choices={radioChoices.map(item => ({ id: item.id, name: resolveName(item.contact.phone, item.contact.name), select: () => chooseRadio(item) }))}
+          selectedId={radioTarget?.id}
           previous={radioNeighbor(-1)} next={radioNeighbor(1)}
           receiving={receiving} onToggle={() => run(toggleReceiving)} onSettings={openSettings}
           onChat={() => {
@@ -1208,7 +1230,7 @@ function AppContent() {
           onPeople={() => showRelayTab('people')} onSettings={openSettings}
         />}
         {relayEnabled && screen === 'friends' && <RelayPeople
-          query={query} onQuery={setQuery} friends={friends} available={available} others={others}
+          query={query} onQuery={setQuery} synced={synced} friends={friends} available={available} others={others}
           requests={incoming} resolveName={resolveName} busy={busy} refreshing={refreshing}
           onRefresh={() => pullRefresh(async () => { await Promise.all([loadRequests(), refreshRelationships()]); })}
           onSync={() => run(syncContacts)} onInvite={() => run(invite)} onRequests={() => showRequests('friends')}
@@ -1287,6 +1309,7 @@ function AppContent() {
             outgoing={outgoing}
             busy={busy}
             refreshing={refreshing}
+            relayMode={relayEnabled}
             resolveName={resolveName}
             onBack={goBack}
             onRefresh={() => pullRefresh(async () => { await Promise.all([loadRequests(), refreshRelationships()]); })}

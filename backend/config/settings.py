@@ -156,3 +156,15 @@ CHANNEL_LAYERS = {
         'BACKEND': 'channels.layers.InMemoryChannelLayer',
     }
 }
+
+STT_ENABLED = os.getenv('STT_ENABLED', 'True').lower() == 'true'
+STT_MODEL_SIZE = os.getenv('STT_MODEL_SIZE', 'base')
+STT_COMPUTE_TYPE = os.getenv('STT_COMPUTE_TYPE', 'int8')
+STT_CPU_THREADS = int(os.getenv('STT_CPU_THREADS', '4'))
+STT_VAD_FILTER = os.getenv('STT_VAD_FILTER', 'True').lower() == 'true'
+STT_VAD_MODE = os.getenv('STT_VAD_MODE', 'explicit')
+
+STT_BEAM_SIZE = int(os.getenv('STT_BEAM_SIZE', '5'))
+STT_REUSE_ENCODER = os.getenv('STT_REUSE_ENCODER', 'true').lower() == 'true'
+STT_REUSE_ENCODER_MIN_LANG_PROB = float(os.getenv('STT_REUSE_ENCODER_MIN_LANG_PROB', '0.5'))
+STT_TEMPERATURES = [float(x.strip()) for x in os.getenv('STT_TEMPERATURES', '0.0').split(',') if x.strip()]

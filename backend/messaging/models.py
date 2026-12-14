@@ -31,6 +31,9 @@ class Message(models.Model):
     media_object_key = models.TextField(blank=True)
     duration_ms = models.PositiveIntegerField(null=True, blank=True)
     reply_to = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replies")
+    transcript = models.TextField(blank=True)
+    transcript_status = models.CharField(max_length=16, choices=[(x, x) for x in ("none", "pending", "completed", "no_speech", "failed")], default="none")
+    transcript_meta = models.JSONField(null=True, blank=True)
     sent_at = models.DateTimeField(auto_now_add=True)
 
 class MessageReceipt(models.Model):

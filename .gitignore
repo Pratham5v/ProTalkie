@@ -15,3 +15,12 @@ GoogleService-Info.plist
 .sync-backups/
 *:Zone.Identifier
 /mobile/android/
+
+# Voice AI eval dataset binaries & models
+/backend/eval_dataset/raw/
+/backend/eval_dataset/clips/
+/backend/eval_dataset/held_out/
+*.m4a
+*.wav
+*.flac
+*.onnx

@@ -12,6 +12,10 @@ import os
 import re
 import resource
 import statistics
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import time
 from collections import defaultdict
 from dataclasses import asdict
@@ -23,6 +27,7 @@ import psutil
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
 from faster_whisper.transcribe import restore_speech_timestamps
+from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
 from faster_whisper.vad import VadOptions, collect_chunks, get_speech_timestamps, get_vad_model
 from jiwer import cer as compute_cer
 from jiwer import wer as compute_wer
@@ -58,7 +63,7 @@ def latency_stats(values: list[float]) -> dict[str, float]:
     }
 
 
-def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int) -> dict[str, Any]:
+def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_encoder: bool = False) -> dict[str, Any]:
     t_pipe0 = time.perf_counter()
 
     t_dec0 = time.perf_counter()
@@ -101,7 +106,10 @@ def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int) -> dict[s
     retained_dur_ms = round((retained_audio.shape[0] / float(TARGET_VAD_SR)) * 1000.0, 2)
 
     t_asr0 = time.perf_counter()
-    seg_iter, info = model.transcribe(retained_audio, beam_size=beam_size, vad_filter=False)
+    if reuse_encoder:
+        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size)
+    else:
+        seg_iter, info = model.transcribe(retained_audio, beam_size=beam_size, vad_filter=False)
     raw_segments = list(seg_iter)
     asr_ms = round((time.perf_counter() - t_asr0) * 1000.0, 2)
 
@@ -153,6 +161,7 @@ def main() -> int:
     parser.add_argument("--model", default="base")
     parser.add_argument("--compute-type", default="int8")
     parser.add_argument("--beam-size", type=int, default=5)
+    parser.add_argument("--reuse-encoder", action="store_true")
     parser.add_argument("--cpu-threads", type=int, default=4)
     parser.add_argument("--num-workers", type=int, default=1)
     parser.add_argument("--vad-mode", choices=["off", "builtin", "explicit"], default="explicit")
@@ -203,7 +212,7 @@ def main() -> int:
         for row in rows:
             cp = base_dir / row["audio_path"]
             if args.vad_mode == "explicit":
-                res = run_explicit(cp, model, args.beam_size)
+                res = run_explicit(cp, model, args.beam_size, reuse_encoder=args.reuse_encoder)
             else:
                 t0 = time.perf_counter()
                 segs, info = model.transcribe(str(cp), beam_size=args.beam_size, vad_filter=(args.vad_mode == "builtin"))
@@ -379,6 +388,7 @@ def main() -> int:
         "cpu_threads": args.cpu_threads,
         "num_workers": args.num_workers,
         "beam_size": args.beam_size,
+        "reuse_encoder": args.reuse_encoder,
         "vad_mode": args.vad_mode,
         "vad_options": vad_options_dict,
         "timing_boundaries_note": (

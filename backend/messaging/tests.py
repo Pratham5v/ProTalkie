@@ -627,3 +627,191 @@ class TalkieTranscriptionStatusTests(TestCase):
         self.assertEqual(seg["compression_ratio"], 1.125)
         self.assertEqual(seg["no_speech_prob"], 0.042)
         self.assertEqual(seg["temperature"], 0.0)
+
+    def test_encoder_reuse_single_window_and_alignment(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
+
+        # 301 frames -> content_frames = 300; window 0 must slice :300 (not :301)
+        fake_features = np.arange(80 * 301, dtype=np.float32).reshape(80, 301)
+        fake_eo = object()
+        mock_model = MagicMock()
+        mock_model.model.is_multilingual = True
+        mock_model.model.detect_language.return_value = [[("<|en|>", 0.98), ("<|hi|>", 0.01)]]
+        mock_model.feature_extractor.sampling_rate = 16000
+        mock_model.feature_extractor.nb_max_frames = 3000
+        mock_model.feature_extractor.return_value = fake_features
+        mock_model.encode.return_value = fake_eo
+        fake_seg = SimpleNamespace(
+            start=0.0, end=1.5, text=" Hello", words=None,
+            tokens=[1, 2], avg_logprob=-0.2, compression_ratio=1.0,
+            no_speech_prob=0.01, temperature=0.0,
+        )
+        mock_model.generate_segments.return_value = iter([fake_seg])
+
+        with (
+            patch("messaging.asr.encoder_reuse.Tokenizer", return_value=MagicMock()),
+            patch("messaging.asr.encoder_reuse.get_suppressed_tokens", return_value=[-1]),
+        ):
+            segs, info = transcribe_with_encoder_reuse(mock_model, np.zeros(48000, dtype=np.float32), beam_size=5)
+            out = list(segs)
+
+        self.assertEqual(len(out), 1)
+        self.assertEqual(info.language, "en")
+        self.assertAlmostEqual(info.language_probability, 0.98)
+        mock_model.encode.assert_called_once()
+        encoded_arg = mock_model.encode.call_args[0][0]
+        self.assertEqual(encoded_arg.shape, (80, 3000))
+        # Verify frame 300 was excluded before padding (frame 300 had values >= 80*300)
+        self.assertTrue(np.all(encoded_arg[:, 300:] == 0.0))
+        self.assertIs(mock_model.generate_segments.call_args[0][4], fake_eo)
+        opts = mock_model.generate_segments.call_args[0][2]
+        self.assertEqual(opts.beam_size, 5)
+        self.assertEqual(opts.best_of, 5)
+        self.assertEqual(opts.temperatures, [0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        self.assertTrue(opts.condition_on_previous_text)
+        self.assertFalse(opts.without_timestamps)
+
+    def test_encoder_reuse_30s_boundary_and_multi_window_reencoding(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
+
+        # 3051 frames -> content_frames = 3050 (> 3000 nb_max_frames, ~30.5s)
+        fake_features = np.ones((80, 3051), dtype=np.float32)
+        eo_w0 = object()
+        eo_w1 = object()
+        mock_model = MagicMock()
+        mock_model.model.is_multilingual = True
+        mock_model.model.detect_language.return_value = [[("<|en|>", 0.99)]]
+        mock_model.feature_extractor.sampling_rate = 16000
+        mock_model.feature_extractor.nb_max_frames = 3000
+        mock_model.feature_extractor.return_value = fake_features
+        mock_model.encode.side_effect = [eo_w0, eo_w1]
+
+        def fake_generate_segments(features, tokenizer, options, log_progress, encoder_output=None):
+            # Window 0 reuses encoder_output; simulate window 1 (seek > 0) calling model.encode
+            assert encoder_output is eo_w0
+            yield SimpleNamespace(start=0.0, end=29.5, text=" Part one")
+            _ = mock_model.encode(features[:, 3000:3050])
+            yield SimpleNamespace(start=30.0, end=30.4, text=" Part two")
+
+        mock_model.generate_segments.side_effect = fake_generate_segments
+
+        with (
+            patch("messaging.asr.encoder_reuse.Tokenizer", return_value=MagicMock()),
+            patch("messaging.asr.encoder_reuse.get_suppressed_tokens", return_value=[-1]),
+        ):
+            segs, _ = transcribe_with_encoder_reuse(mock_model, np.zeros(16000 * 31, dtype=np.float32))
+            out = list(segs)
+
+        self.assertEqual(len(out), 2)
+        self.assertEqual(mock_model.encode.call_count, 2)
+
+    def test_encoder_reuse_fallbacks_for_short_explicit_unsupported_and_error(self):
+        from unittest.mock import MagicMock
+        import numpy as np
+        from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
+
+        # 1. Explicit language="en" -> delegates to model.transcribe
+        m1 = MagicMock()
+        m1.model.is_multilingual = True
+        m1.transcribe.return_value = (iter([]), MagicMock())
+        transcribe_with_encoder_reuse(m1, np.zeros(16000, dtype=np.float32), language="en")
+        m1.transcribe.assert_called_once()
+        m1.encode.assert_not_called()
+
+        # 2. Unsupported clip_timestamps / language_detection_segments -> delegates to model.transcribe
+        m2 = MagicMock()
+        m2.model.is_multilingual = True
+        m2.transcribe.return_value = (iter([]), MagicMock())
+        transcribe_with_encoder_reuse(m2, np.zeros(16000, dtype=np.float32), clip_timestamps=[0.0, 2.0])
+        transcribe_with_encoder_reuse(m2, np.zeros(16000, dtype=np.float32), language_detection_segments=2)
+        self.assertEqual(m2.transcribe.call_count, 2)
+        m2.encode.assert_not_called()
+
+        # 3. Very short audio (content_frames <= 0) -> delegates to model.transcribe
+        m3 = MagicMock()
+        m3.model.is_multilingual = True
+        m3.feature_extractor.sampling_rate = 16000
+        m3.feature_extractor.return_value = np.zeros((80, 1), dtype=np.float32)
+        m3.transcribe.return_value = (iter([]), MagicMock())
+        transcribe_with_encoder_reuse(m3, np.zeros(160, dtype=np.float32))
+        m3.transcribe.assert_called_once()
+        m3.encode.assert_not_called()
+
+        # 4. Private API AttributeError -> safe fallback to model.transcribe
+        m4 = MagicMock()
+        m4.model.is_multilingual = True
+        m4.feature_extractor.sampling_rate = 16000
+        m4.feature_extractor.nb_max_frames = 3000
+        m4.feature_extractor.return_value = np.zeros((80, 100), dtype=np.float32)
+        m4.encode.side_effect = AttributeError("private api changed")
+        m4.transcribe.return_value = (iter([]), MagicMock())
+        transcribe_with_encoder_reuse(m4, np.zeros(16000, dtype=np.float32))
+        m4.transcribe.assert_called_once()
+
+    def test_encoder_reuse_timestamp_restoration_and_concurrent_isolation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
+        from messaging.stt import _transcribe_explicit_vad
+
+        # Timestamp restoration with reuse_encoder=True
+        fake_audio = np.zeros(80000, dtype=np.float32)
+        chunks = [{"start": 32000, "end": 64000}]
+        fake_seg = SimpleNamespace(
+            start=0.2, end=1.6, text=" Reused", words=None,
+            tokens=[1], avg_logprob=-0.1, compression_ratio=1.0,
+            no_speech_prob=0.01, temperature=0.0,
+        )
+        mock_model = MagicMock()
+        mock_model.model.is_multilingual = True
+        mock_model.model.detect_language.return_value = [[("<|en|>", 0.99)]]
+        mock_model.feature_extractor.sampling_rate = 16000
+        mock_model.feature_extractor.nb_max_frames = 3000
+        mock_model.feature_extractor.return_value = np.zeros((80, 201), dtype=np.float32)
+        mock_model.encode.return_value = object()
+        mock_model.generate_segments.return_value = iter([fake_seg])
+        mock_loader = MagicMock(return_value=mock_model)
+
+        with (
+            patch("faster_whisper.audio.decode_audio", return_value=fake_audio),
+            patch("faster_whisper.vad.get_speech_timestamps", return_value=chunks),
+            patch("messaging.asr.encoder_reuse.Tokenizer", return_value=MagicMock()),
+            patch("messaging.asr.encoder_reuse.get_suppressed_tokens", return_value=[-1]),
+        ):
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader, reuse_encoder=True)
+
+        self.assertTrue(res["reuse_encoder"])
+        self.assertEqual(res["segments"][0]["start"], 2.2)
+        self.assertEqual(res["segments"][0]["end"], 3.6)
+
+        # Concurrent request isolation: each call receives its own encoder_output
+        def run_isolated(tag):
+            m = MagicMock()
+            m.model.is_multilingual = True
+            m.feature_extractor.sampling_rate = 16000
+            m.feature_extractor.nb_max_frames = 3000
+            m.feature_extractor.return_value = np.zeros((80, 100), dtype=np.float32)
+            eo = SimpleNamespace(tag=tag)
+            m.encode.return_value = eo
+            m.model.detect_language.return_value = [[("<|en|>", 0.95)]]
+            m.generate_segments.return_value = iter([SimpleNamespace(start=0.0, end=0.5, text=tag)])
+            segs, _ = transcribe_with_encoder_reuse(m, np.zeros(16000, dtype=np.float32))
+            got_eo = m.generate_segments.call_args[0][4]
+            return got_eo.tag, list(segs)[0].text
+
+        with (
+            patch("messaging.asr.encoder_reuse.Tokenizer", return_value=MagicMock()),
+            patch("messaging.asr.encoder_reuse.get_suppressed_tokens", return_value=[-1]),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            r1, r2 = list(pool.map(run_isolated, ["req-a", "req-b"]))
+        self.assertEqual(r1, ("req-a", "req-a"))
+        self.assertEqual(r2, ("req-b", "req-b"))

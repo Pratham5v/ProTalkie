@@ -26,6 +26,8 @@ from typing import Any
 
 import numpy as np
 from django.conf import settings
+
+from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
 from django.db import close_old_connections
 
 logger = logging.getLogger(__name__)
@@ -77,7 +79,7 @@ def _serialize_segments(segments: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_model) -> dict[str, Any]:
+def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_model, reuse_encoder: bool | None = None) -> dict[str, Any]:
     from faster_whisper.audio import decode_audio
     from faster_whisper.transcribe import restore_speech_timestamps
     from faster_whisper.vad import VadOptions, collect_chunks, get_speech_timestamps
@@ -135,7 +137,11 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
     model = model_loader()
     t_asr0 = time.perf_counter()
     beam_size = getattr(settings, 'STT_BEAM_SIZE', 5)
-    seg_iter, info = model.transcribe(retained_audio, vad_filter=False, beam_size=beam_size)
+    use_reuse = getattr(settings, 'STT_REUSE_ENCODER', False) if reuse_encoder is None else reuse_encoder
+    if use_reuse:
+        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size)
+    else:
+        seg_iter, info = model.transcribe(retained_audio, vad_filter=False, beam_size=beam_size)
     raw_segments = list(seg_iter)
     asr_ms = round((time.perf_counter() - t_asr0) * 1000.0, 2)
 
@@ -154,6 +160,7 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
         "language": getattr(info, "language", None),
         "vad_mode": "explicit",
         "beam_size": beam_size,
+        "reuse_encoder": use_reuse,
         "vad_enabled": True,
         "asr_invoked": True,
         "is_no_speech": False,

@@ -1,0 +1,1276 @@
+{
+  "off": [
+    {
+      "sample_id": "fleurs_hi_001",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9235,
+      "hypothesis": "کچھ عرموں میں آسٹھ کینڈра کوتا ہے جس کا مطلب یہاں کی ان میں تھوڑے یا بھی نہ کسی جت کے سے ٹھٹھنے کی پڑھتی ہوتی ہے",
+      "segments": [
+        [
+          0.37,
+          8.37,
+          "کچھ عرموں میں آسٹھ کینڈра کوتا ہے جس کا مطلب یہاں کی ان میں تھوڑے یا بھی نہ کسی جت کے سے ٹھٹھنے کی پڑھتی ہوتی ہے"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "कुछ अणुओं में अस्थिर केंद्रक होता है जिसका मतलब यह है कि उनमें थोड़े या बिना किसी झटके से टूटने की प्रवृत्ति होती है"
+    },
+    {
+      "sample_id": "fleurs_hi_002",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.7878,
+      "hypothesis": "green land got a lot of places, north to south, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north",
+      "segments": [
+        [
+          0.53,
+          13.84,
+          "green land got a lot of places, north to south, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "ग्रीनलैंड को बहुत कम जगह बसाया गया था नॉर्स सगास में वे कहते हैं कि एरिक रेड हत्या के लिए आइसलैंड से निर्वासित किया गया था और आगे पश्चिम की यात्रा करते समय ग्रीनलैंड मिला जिसे ग्रीनलैंड नाम दिया गया"
+    },
+    {
+      "sample_id": "fleurs_hi_003",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8037,
+      "hypothesis": "i.e. koi waespeak parivasha nahi hai, jiske liye nirvith saman antik hote hai, kuchkar agensia, shau saal se puraane saman ko antik ketaur parivashit karti hai.",
+      "segments": [
+        [
+          0.98,
+          3.98,
+          "i.e. koi waespeak parivasha nahi hai,"
+        ],
+        [
+          3.98,
+          6.98,
+          "jiske liye nirvith saman antik hote hai,"
+        ],
+        [
+          6.98,
+          8.98,
+          "kuchkar agensia,"
+        ],
+        [
+          8.98,
+          13.98,
+          "shau saal se puraane saman ko antik ketaur parivashit karti hai."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "ऐसी कोई वैश्विक परिभाषा नहीं है जिसके लिए निर्मित सामान एंटीक होते हैं कुछ कर एजेंसियां 100 साल से पुराने सामान को एंटीक के तौर पर परिभाषित करती हैं"
+    },
+    {
+      "sample_id": "fleurs_hi_004",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8508,
+      "hypothesis": "Television Porto may plant se nikarne wala safe dhuma dhaya ghaya hai.",
+      "segments": [
+        [
+          0.0,
+          5.0,
+          "Television Porto may plant se nikarne wala safe dhuma dhaya ghaya hai."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "टेलीविजन रिपोर्टों में प्लांट से निकलने वाला सफेद धुआं दिखाया गया है"
+    },
+    {
+      "sample_id": "fleurs_hi_005",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9183,
+      "hypothesis": "Internet per Yekhoj, Satruta Purn, Pariyavaran Partikram, KDA Aksar Aapko, Eik Isthani Company Kapata, Pradhan Kareegi.",
+      "segments": [
+        [
+          1.33,
+          12.33,
+          "Internet per Yekhoj, Satruta Purn, Pariyavaran Partikram, KDA Aksar Aapko, Eik Isthani Company Kapata, Pradhan Kareegi."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "इंटरनेट पर यह खोज शत्रुतापूर्ण पर्यावरण पाठ्यक्रम के लिए अक्सर आपको एक स्थानीय कंपनी का पता प्रदान करेगी"
+    },
+    {
+      "sample_id": "fleurs_hi_006",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.984,
+      "hypothesis": "اپنی سرکار کے علاو آپ آنی دیشو کی سرکاروں کی سلا لے سکتے ہیں حالا کی ان کی سلا ان کے ناغری کو دھان میں رکھل دی جاتی ہے",
+      "segments": [
+        [
+          0.18,
+          5.18,
+          "اپنی سرکار کے علاو آپ آنی دیشو کی سرکاروں کی سلا لے سکتے ہیں"
+        ],
+        [
+          5.18,
+          10.18,
+          "حالا کی ان کی سلا ان کے ناغری کو دھان میں رکھل دی جاتی ہے"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "अपनी सरकार के अलावा आप अन्य देशों की सरकारों की सलाह ले सकते हैं हालांकि उनकी सलाह उनके नागरिकों को ध्यान में रखकर दी जाती हैं"
+    },
+    {
+      "sample_id": "fleurs_hi_007",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9027,
+      "hypothesis": "اسے کمکل کا پیچ کہہ جاتا ہے آپ لالگو بھی کے جو اس کو سمال کر کے ایک سنکے تک بنا سکتے ہیں",
+      "segments": [
+        [
+          0.59,
+          3.19,
+          "اسے کمکل کا پیچ کہہ جاتا ہے"
+        ],
+        [
+          3.19,
+          7.67,
+          "آپ لالگو بھی کے جو اس کو سمال کر کے ایک سنکے تک بنا سکتے ہیں"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "इसे केमिकल का ph कहा जाता है आप लाल गोभी के जूस का इस्तेमाल करके एक संकेतक बना सकते हैं"
+    },
+    {
+      "sample_id": "fleurs_hi_008",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8528,
+      "hypothesis": "Sapsi Nasdi ki Sirrefer Krust ki Motai Karev Sattarkilometer hai Sapsi Durke Sirrefer ja Soklometer hai",
+      "segments": [
+        [
+          0.56,
+          4.14,
+          "Sapsi Nasdi ki Sirrefer Krust ki Motai Karev Sattarkilometer hai"
+        ],
+        [
+          4.4,
+          6.96,
+          "Sapsi Durke Sirrefer ja Soklometer hai"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "सबसे नज़दीकी सिरे पर क्रस्ट की मोटाई करीब 70 किलोमीटर है और सबसे दूर के सिरे पर यह 100 किलोमीटर है"
+    },
+    {
+      "sample_id": "fleurs_hi_009",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8773,
+      "hypothesis": "ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا",
+      "segments": [
+        [
+          0.62,
+          13.69,
+          "ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "यह संबंधित है लेकिन आम तौर पर इसमें अल्पाइन शैली की स्की टूरिंग या माउंटेनीयरिंग शामिल नहीं होती है जिसे खड़े इलाकों में किया जाता है और जिसके लिए बहुत कड़ी स्की और बूट की ज़रूरत होती है"
+    },
+    {
+      "sample_id": "fleurs_hi_010",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8184,
+      "hypothesis": "Pursho Ki Standing Super G Me Australia Ki Michal Gaur Le Ghar Me Sthan Pa Rahe Check Pratiyogi Aldrich Jallinek Pursho Ki Sitting Super G Me Sthan Pa Rahe",
+      "segments": [
+        [
+          0.43,
+          7.43,
+          "Pursho Ki Standing Super G Me Australia Ki Michal Gaur Le Ghar Me Sthan Pa Rahe"
+        ],
+        [
+          7.43,
+          13.43,
+          "Check Pratiyogi Aldrich Jallinek Pursho Ki Sitting Super G Me Sthan Pa Rahe"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "पुरुषों के स्टैंडिंग सुपर-जी में ऑस्ट्रेलिया के मिशेल गौरले ग्यारहवें स्थान पर रहे चेक प्रतियोगी ओल्डरिच जेलिनेक पुरुषों के सिटिंग सुपर-जी में सोलहवें स्थान पर रहे"
+    },
+    {
+      "sample_id": "fleurs_ta_001",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ml",
+      "language_probability": 0.5472,
+      "hypothesis": "இது வیدھیل پیگہ چینہ آلیکہ پڑھے کے پڑھے کے لئے நینہ سوپھ مٹھے کو سارٹھے پینھ بڑھے ஒரு குریگہ کے اوڑھے گھر وہاں پڑھا۔",
+      "segments": [
+        [
+          0.56,
+          7.56,
+          "இது வیدھیل پیگہ چینہ آلیکہ پڑھے کے پڑھے کے لئے நینہ سوپھ مٹھے کو سارٹھے پینھ بڑھے ஒரு குریگہ کے اوڑھے گھر وہاں پڑھا۔"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "இது வேதியியல் ph என அழைக்கப்படுகிறது நீங்கள் சிவப்பு முட்டைக்கோஸ் சாற்றைப் பயன்படுத்தி ஒரு குறிகாட்டியை உருவாக்கலாம்"
+    },
+    {
+      "sample_id": "fleurs_ta_002",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ta",
+      "language_probability": 0.7288,
+      "hypothesis": "لகச்சங் பசினி வலங்கினர, பாடகர் ராஜு, கண்டெள்வாளும் அவளுடன் சென்று அங்கிரிந்தர்",
+      "segments": [
+        [
+          0.18,
+          6.18,
+          "لகச்சங் பசினி வலங்கினர, பாடகர் ராஜு, கண்டெள்வாளும் அவளுடன் சென்று அங்கிரிந்தர்"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "லக்கா சிங் பஜனையை வழங்கினார் பாடகர் ராஜு கண்டெல்வலும் அவருடன் வந்திருந்தார்"
+    },
+    {
+      "sample_id": "fleurs_ta_003",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ta",
+      "language_probability": 0.6012,
+      "hypothesis": "முக்கியுமானமேடைகளை இதை நிகழ்த்தி முழிந்திருந்தாலும் விலாவின் சிலப்பிரிவுகள் ஏற்கு இசைப்பதை தொடரும்",
+      "segments": [
+        [
+          1.62,
+          11.62,
+          "முக்கியுமானமேடைகளை இதை நிகழ்த்தி முழிந்திருந்தாலும் விலாவின் சிலப்பிரிவுகள் ஏற்கு இசைப்பதை தொடரும்"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "முக்கியமான மேடைகளில் இசை நிகழ்ச்சி முடிந்திருந்தாலும் விழாவின் சில பிரிவுகள் இரவு இசைப்பதைத் தொடரும்"
+    },
+    {
+      "sample_id": "fleurs_ta_004",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ml",
+      "language_probability": 0.5413,
+      "hypothesis": "அந்த பாலம் சeptம்பர் இரண்டாயிருத்து பத்தில்லை வரசியில் சுங்கத்துரைய சோதனைச் சாவடிகள் தயாரான அது முடுவது மாக சேல்பட்டு திட்டமிடம் பட்டுள்ளது",
+      "segments": [
+        [
+          0.02,
+          5.02,
+          "அந்த பாலம் சeptம்பர் இரண்டாயிருத்து பத்தில்லை வரசியில் சுங்கத்துரைய சோதனைச் சாவடிகள்"
+        ],
+        [
+          5.02,
+          9.02,
+          "தயாரான அது முடுவது மாக சேல்பட்டு திட்டமிடம் பட்டுள்ளது"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "அந்தப் பாலம் செப்டெம்பர் 2017 இல் பிரேசிலிய சுங்கத்துறை சோதனைச் சாவடிகள் தயாரானதும் முழுவதுமாக செயல்படத் திட்டமிடப் பட்டுள்ளது"
+    },
+    {
+      "sample_id": "fleurs_ta_005",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ta",
+      "language_probability": 0.9457,
+      "hypothesis": "துணி மேہவும் எப்போது மடிந்தத்தலை அனும்பதிக்கப் பாடுத்தான் இங்கு மாக இருக்கும் அதனால துணி சுருங்கள் அல்லது தீவிரண்ணிகள் உங்கள் துணி தீயல் வாடப்படலாம்",
+      "segments": [
+        [
+          1.14,
+          5.14,
+          "துணி மேہவும் எப்போது மடிந்தத்தலை அனும்பதிக்கப் பாடுத்தான்"
+        ],
+        [
+          5.14,
+          9.14,
+          "இங்கு மாக இருக்கும் அதனால துணி சுருங்கள் அல்லது"
+        ],
+        [
+          9.14,
+          13.14,
+          "தீவிரண்ணிகள் உங்கள் துணி தீயல் வாடப்படலாம்"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "துணி மிகவும் வெப்பமடைதலை அனுமதிக்காதபடி கவனமாக இருக்கவும் அதனால் துணி சுருங்கலாம் அல்லது தீவிர நிகழ்வுகளில் துணி தீயில் வாட்டப்படலாம்"
+    },
+    {
+      "sample_id": "fleurs_es_001",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9976,
+      "hypothesis": "Se recomienda enfáticamente a los viajeros que se informen sobre cualquier rijo del clima extremo en el área que visitan, dado que ello puede afectar sus planes de viaje.",
+      "segments": [
+        [
+          1.62,
+          12.62,
+          "Se recomienda enfáticamente a los viajeros que se informen sobre cualquier rijo del clima extremo en el área que visitan, dado que ello puede afectar sus planes de viaje."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "se recomienda enfáticamente a los viajeros que se informen sobre cualquier riesgo de clima extremo en el área que visitan dado que ello puede afectar sus planes de viaje"
+    },
+    {
+      "sample_id": "fleurs_es_002",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9932,
+      "hypothesis": "Fue tanta la cantidad de gente que se concentró que no todos pudieron acceder al funeral en la plaza de San Pedro.",
+      "segments": [
+        [
+          1.97,
+          8.97,
+          "Fue tanta la cantidad de gente que se concentró que no todos pudieron acceder al funeral en la plaza de San Pedro."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "fue tanta la cantidad de gente que se concentró que no todos pudieron acceder al funeral en la plaza de san pedro"
+    },
+    {
+      "sample_id": "fleurs_es_003",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9978,
+      "hypothesis": "Esto parece tener sentido, ya que en la tierra no se percibe su movimiento, ¿cierto?",
+      "segments": [
+        [
+          1.49,
+          6.45,
+          "Esto parece tener sentido, ya que en la tierra no se percibe su movimiento, ¿cierto?"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "esto parece tener sentido ya que en la tierra no se percibe su movimiento ¿cierto?"
+    },
+    {
+      "sample_id": "fleurs_es_004",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9845,
+      "hypothesis": "Carpaneo participó en dos carreras individuales del campeonato a parte de la competencia del miércoles.",
+      "segments": [
+        [
+          2.19,
+          8.19,
+          "Carpaneo participó en dos carreras individuales del campeonato a parte de la competencia del miércoles."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "carpanedo participó en dos carreras individuales del campeonato aparte de la competencia del miércoles"
+    },
+    {
+      "sample_id": "fleurs_es_005",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9829,
+      "hypothesis": "Hoy en día, las personas se escriben mensajes en las pantallas de sus computadoras, no tienen la necesidad de siquiera proximación sacapuntas.",
+      "segments": [
+        [
+          1.07,
+          9.07,
+          "Hoy en día, las personas se escriben mensajes en las pantallas de sus computadoras, no tienen la necesidad de siquiera proximación sacapuntas."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "hoy en día las personas escriben mensajes en las pantallas de sus computadoras no tienen la necesidad de siquiera aproximarse a un sacapuntas"
+    },
+    {
+      "sample_id": "mucs_cs_001",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "ja",
+      "language_probability": 0.3028,
+      "hypothesis": "はいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはい",
+      "segments": [
+        [
+          0.37,
+          6.13,
+          "はいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはい"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "Sample 0"
+    },
+    {
+      "sample_id": "mucs_cs_002",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.9494,
+      "hypothesis": "Sappni kalam ki saiyahi ko atiyar banakar istupani raa se nikalsakhi",
+      "segments": [
+        [
+          0.0,
+          6.0,
+          "Sappni kalam ki saiyahi ko atiyar banakar istupani raa se nikalsakhi"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "Sample 1"
+    },
+    {
+      "sample_id": "mucs_cs_003",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.9612,
+      "hypothesis": "چاہی جس طرح ہو چھور بنے بھی نہ کام نہیں چل سکتا",
+      "segments": [
+        [
+          0.11,
+          4.11,
+          "چاہی جس طرح ہو چھور بنے بھی نہ کام نہیں چل سکتا"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "Sample 2"
+    },
+    {
+      "sample_id": "mucs_cs_004",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.7185,
+      "hypothesis": "अ।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।",
+      "segments": [
+        [
+          0.05,
+          6.17,
+          "अ।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "Sample 3"
+    },
+    {
+      "sample_id": "mucs_cs_005",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.9323,
+      "hypothesis": "Aambeh Devi ke Mandi ke karam Deh Parme vikhyat hai.",
+      "segments": [
+        [
+          0.27,
+          5.27,
+          "Aambeh Devi ke Mandi ke karam Deh Parme vikhyat hai."
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "Sample 4"
+    },
+    {
+      "sample_id": "short_hi_001",
+      "bucket": "very_short",
+      "expected_language": "hi",
+      "language": "ne",
+      "language_probability": 0.4846,
+      "hypothesis": "۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔",
+      "segments": [
+        [
+          0.08,
+          4.08,
+          "۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "उन्होंने अफवाहों को राजनीतिक बकवास और मूर्खतापूर्ण कहा"
+    },
+    {
+      "sample_id": "short_hi_002",
+      "bucket": "very_short",
+      "expected_language": "hi",
+      "language": "pa",
+      "language_probability": 0.1614,
+      "hypothesis": "لُنا کو ساتھی پہلوانوں نے بھی ستبنج لدی",
+      "segments": [
+        [
+          0.5,
+          3.5,
+          "لُنا کو ساتھی پہلوانوں نے بھی ستبنج لدی"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "लूना को साथी पहलवानों ने भी श्रद्धांजलि दी"
+    },
+    {
+      "sample_id": "short_hi_003",
+      "bucket": "very_short",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9268,
+      "hypothesis": "Chijopur Pusbana Karya Kharotkar Istova Karnasana Pochaai",
+      "segments": [
+        [
+          0.0,
+          2.0,
+          "Chijopur Pusbana Karya Kharotkar"
+        ],
+        [
+          2.0,
+          4.0,
+          "Istova Karnasana Pochaai"
+        ]
+      ],
+      "encode_count": 2,
+      "reference": "चीज़ों पर कुछ बनाकर या खरोंच कर इस जगह को नुक़सान न पहुंचाएं"
+    }
+  ],
+  "on": [
+    {
+      "sample_id": "fleurs_hi_001",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9286,
+      "hypothesis": "کچھ عرموں میں آسٹھ کینڈра کوتا ہے جس کا مطلب یہاں کی ان میں تھوڑے یا بھی نہ کسی جت کے سے ٹھٹھنے کی پڑھتی ہوتی ہے",
+      "segments": [
+        [
+          0.37,
+          8.37,
+          "کچھ عرموں میں آسٹھ کینڈра کوتا ہے جس کا مطلب یہاں کی ان میں تھوڑے یا بھی نہ کسی جت کے سے ٹھٹھنے کی پڑھتی ہوتی ہے"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "कुछ अणुओं में अस्थिर केंद्रक होता है जिसका मतलब यह है कि उनमें थोड़े या बिना किसी झटके से टूटने की प्रवृत्ति होती है"
+    },
+    {
+      "sample_id": "fleurs_hi_002",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8153,
+      "hypothesis": "green land got a lot of places, north to south, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north",
+      "segments": [
+        [
+          0.53,
+          13.84,
+          "green land got a lot of places, north to south, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north, north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north to north"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "ग्रीनलैंड को बहुत कम जगह बसाया गया था नॉर्स सगास में वे कहते हैं कि एरिक रेड हत्या के लिए आइसलैंड से निर्वासित किया गया था और आगे पश्चिम की यात्रा करते समय ग्रीनलैंड मिला जिसे ग्रीनलैंड नाम दिया गया"
+    },
+    {
+      "sample_id": "fleurs_hi_003",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8215,
+      "hypothesis": "i.e. koi waespeak parivasha nahi hai, jiske liye nirvith saman antik hote hai, kuchkar agensia, shau saal se puraane saman ko antik ketaur parivashit karti hai.",
+      "segments": [
+        [
+          0.98,
+          3.98,
+          "i.e. koi waespeak parivasha nahi hai,"
+        ],
+        [
+          3.98,
+          6.98,
+          "jiske liye nirvith saman antik hote hai,"
+        ],
+        [
+          6.98,
+          8.98,
+          "kuchkar agensia,"
+        ],
+        [
+          8.98,
+          13.98,
+          "shau saal se puraane saman ko antik ketaur parivashit karti hai."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "ऐसी कोई वैश्विक परिभाषा नहीं है जिसके लिए निर्मित सामान एंटीक होते हैं कुछ कर एजेंसियां 100 साल से पुराने सामान को एंटीक के तौर पर परिभाषित करती हैं"
+    },
+    {
+      "sample_id": "fleurs_hi_004",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8499,
+      "hypothesis": "Television Porto may plant se nikarne wala safe dhuma dhaya ghaya hai.",
+      "segments": [
+        [
+          0.0,
+          5.0,
+          "Television Porto may plant se nikarne wala safe dhuma dhaya ghaya hai."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "टेलीविजन रिपोर्टों में प्लांट से निकलने वाला सफेद धुआं दिखाया गया है"
+    },
+    {
+      "sample_id": "fleurs_hi_005",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.916,
+      "hypothesis": "Internet per Yekhoj, Satruta Purn, Pariyavaran Partikram, KDA Aksar Aapko, Eik Isthani Company Kapata, Pradhan Kareegi.",
+      "segments": [
+        [
+          1.33,
+          12.33,
+          "Internet per Yekhoj, Satruta Purn, Pariyavaran Partikram, KDA Aksar Aapko, Eik Isthani Company Kapata, Pradhan Kareegi."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "इंटरनेट पर यह खोज शत्रुतापूर्ण पर्यावरण पाठ्यक्रम के लिए अक्सर आपको एक स्थानीय कंपनी का पता प्रदान करेगी"
+    },
+    {
+      "sample_id": "fleurs_hi_006",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9855,
+      "hypothesis": "اپنی سرکار کے علاو آپ آنی دیشو کی سرکاروں کی سلا لے سکتے ہیں حالا کی ان کی سلا ان کے ناغری کو دھان میں رکھل دی جاتی ہے",
+      "segments": [
+        [
+          0.18,
+          5.18,
+          "اپنی سرکار کے علاو آپ آنی دیشو کی سرکاروں کی سلا لے سکتے ہیں"
+        ],
+        [
+          5.18,
+          10.18,
+          "حالا کی ان کی سلا ان کے ناغری کو دھان میں رکھل دی جاتی ہے"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "अपनी सरकार के अलावा आप अन्य देशों की सरकारों की सलाह ले सकते हैं हालांकि उनकी सलाह उनके नागरिकों को ध्यान में रखकर दी जाती हैं"
+    },
+    {
+      "sample_id": "fleurs_hi_007",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9104,
+      "hypothesis": "اسے کمکل کا پیچ کہہ جاتا ہے آپ لالگو بھی کے جو اس کو سمال کر کے ایک سنکے تک بنا سکتے ہیں",
+      "segments": [
+        [
+          0.59,
+          3.19,
+          "اسے کمکل کا پیچ کہہ جاتا ہے"
+        ],
+        [
+          3.19,
+          7.67,
+          "آپ لالگو بھی کے جو اس کو سمال کر کے ایک سنکے تک بنا سکتے ہیں"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "इसे केमिकल का ph कहा जाता है आप लाल गोभी के जूस का इस्तेमाल करके एक संकेतक बना सकते हैं"
+    },
+    {
+      "sample_id": "fleurs_hi_008",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.8291,
+      "hypothesis": "Sapsi Nasdi ki Sirrefer Krust ki Motai Karev Sattarkilometer hai Sapsi Durke Sirrefer ja Soklometer hai",
+      "segments": [
+        [
+          0.56,
+          4.14,
+          "Sapsi Nasdi ki Sirrefer Krust ki Motai Karev Sattarkilometer hai"
+        ],
+        [
+          4.4,
+          6.96,
+          "Sapsi Durke Sirrefer ja Soklometer hai"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "सबसे नज़दीकी सिरे पर क्रस्ट की मोटाई करीब 70 किलोमीटर है और सबसे दूर के सिरे पर यह 100 किलोमीटर है"
+    },
+    {
+      "sample_id": "fleurs_hi_009",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.837,
+      "hypothesis": "ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا",
+      "segments": [
+        [
+          0.62,
+          13.69,
+          "ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا ھا"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "यह संबंधित है लेकिन आम तौर पर इसमें अल्पाइन शैली की स्की टूरिंग या माउंटेनीयरिंग शामिल नहीं होती है जिसे खड़े इलाकों में किया जाता है और जिसके लिए बहुत कड़ी स्की और बूट की ज़रूरत होती है"
+    },
+    {
+      "sample_id": "fleurs_hi_010",
+      "bucket": "hindi",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.7901,
+      "hypothesis": "Pursho Ki Standing Super G Me Australia Ki Michal Gaur Le Ghar Me Sthan Pa Rahe Check Pratiyogi Aldrich Jallinek Pursho Ki Sitting Super G Me Sthan Pa Rahe",
+      "segments": [
+        [
+          0.43,
+          7.43,
+          "Pursho Ki Standing Super G Me Australia Ki Michal Gaur Le Ghar Me Sthan Pa Rahe"
+        ],
+        [
+          7.43,
+          13.43,
+          "Check Pratiyogi Aldrich Jallinek Pursho Ki Sitting Super G Me Sthan Pa Rahe"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "पुरुषों के स्टैंडिंग सुपर-जी में ऑस्ट्रेलिया के मिशेल गौरले ग्यारहवें स्थान पर रहे चेक प्रतियोगी ओल्डरिच जेलिनेक पुरुषों के सिटिंग सुपर-जी में सोलहवें स्थान पर रहे"
+    },
+    {
+      "sample_id": "fleurs_ta_001",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ml",
+      "language_probability": 0.5703,
+      "hypothesis": "இது வیدھیل پیگہ چینہ آلیکہ پڑھے کے پڑھے کے لئے நینہ سوپھ مٹھے کو سارٹھے پینھ بڑھے ஒரு குریگہ کے اوڑھے گھر وہاں پڑھا۔",
+      "segments": [
+        [
+          0.56,
+          7.56,
+          "இது வیدھیل پیگہ چینہ آلیکہ پڑھے کے پڑھے کے لئے நینہ سوپھ مٹھے کو سارٹھے پینھ بڑھے ஒரு குریگہ کے اوڑھے گھر وہاں پڑھا۔"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "இது வேதியியல் ph என அழைக்கப்படுகிறது நீங்கள் சிவப்பு முட்டைக்கோஸ் சாற்றைப் பயன்படுத்தி ஒரு குறிகாட்டியை உருவாக்கலாம்"
+    },
+    {
+      "sample_id": "fleurs_ta_002",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ta",
+      "language_probability": 0.7564,
+      "hypothesis": "لகச்சங் பசினி வலங்கினர, பாடகர் ராஜு, கண்டெள்வாளும் அவளுடன் சென்று அங்கிரிந்தர்",
+      "segments": [
+        [
+          0.18,
+          6.18,
+          "لகச்சங் பசினி வலங்கினர, பாடகர் ராஜு, கண்டெள்வாளும் அவளுடன் சென்று அங்கிரிந்தர்"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "லக்கா சிங் பஜனையை வழங்கினார் பாடகர் ராஜு கண்டெல்வலும் அவருடன் வந்திருந்தார்"
+    },
+    {
+      "sample_id": "fleurs_ta_003",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ta",
+      "language_probability": 0.6221,
+      "hypothesis": "முக்கியுமானமேடைகளை இதை நிகழ்த்தி முழிந்திருந்தாலும் விலாவின் சிலப்பிரிவுகள் ஏற்கு இசைப்பதை தொடரும்",
+      "segments": [
+        [
+          1.62,
+          11.62,
+          "முக்கியுமானமேடைகளை இதை நிகழ்த்தி முழிந்திருந்தாலும் விலாவின் சிலப்பிரிவுகள் ஏற்கு இசைப்பதை தொடரும்"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "முக்கியமான மேடைகளில் இசை நிகழ்ச்சி முடிந்திருந்தாலும் விழாவின் சில பிரிவுகள் இரவு இசைப்பதைத் தொடரும்"
+    },
+    {
+      "sample_id": "fleurs_ta_004",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ml",
+      "language_probability": 0.5403,
+      "hypothesis": "அந்த பாலம் சeptம்பர் இரண்டாயிருத்து பத்தில்லை வரசியில் சுங்கத்துரைய சோதனைச் சாவடிகள் தயாரான அது முடுவது மாக சேல்பட்டு திட்டமிடம் பட்டுள்ளது",
+      "segments": [
+        [
+          0.02,
+          5.02,
+          "அந்த பாலம் சeptம்பர் இரண்டாயிருத்து பத்தில்லை வரசியில் சுங்கத்துரைய சோதனைச் சாவடிகள்"
+        ],
+        [
+          5.02,
+          9.02,
+          "தயாரான அது முடுவது மாக சேல்பட்டு திட்டமிடம் பட்டுள்ளது"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "அந்தப் பாலம் செப்டெம்பர் 2017 இல் பிரேசிலிய சுங்கத்துறை சோதனைச் சாவடிகள் தயாரானதும் முழுவதுமாக செயல்படத் திட்டமிடப் பட்டுள்ளது"
+    },
+    {
+      "sample_id": "fleurs_ta_005",
+      "bucket": "tamil",
+      "expected_language": "ta",
+      "language": "ta",
+      "language_probability": 0.9361,
+      "hypothesis": "துணி மேہவும் எப்போது மடிந்தத்தலை அனும்பதிக்கப் பாடுத்தான் இங்கு மாக இருக்கும் அதனால துணி சுருங்கள் அல்லது தீவிரண்ணிகள் உங்கள் துணி தீயல் வாடப்படலாம்",
+      "segments": [
+        [
+          1.14,
+          5.14,
+          "துணி மேہவும் எப்போது மடிந்தத்தலை அனும்பதிக்கப் பாடுத்தான்"
+        ],
+        [
+          5.14,
+          9.14,
+          "இங்கு மாக இருக்கும் அதனால துணி சுருங்கள் அல்லது"
+        ],
+        [
+          9.14,
+          13.14,
+          "தீவிரண்ணிகள் உங்கள் துணி தீயல் வாடப்படலாம்"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "துணி மிகவும் வெப்பமடைதலை அனுமதிக்காதபடி கவனமாக இருக்கவும் அதனால் துணி சுருங்கலாம் அல்லது தீவிர நிகழ்வுகளில் துணி தீயில் வாட்டப்படலாம்"
+    },
+    {
+      "sample_id": "fleurs_es_001",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9979,
+      "hypothesis": "Se recomienda enfáticamente a los viajeros que se informen sobre cualquier rijo del clima extremo en el área que visitan, dado que ello puede afectar sus planes de viaje.",
+      "segments": [
+        [
+          1.62,
+          12.62,
+          "Se recomienda enfáticamente a los viajeros que se informen sobre cualquier rijo del clima extremo en el área que visitan, dado que ello puede afectar sus planes de viaje."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "se recomienda enfáticamente a los viajeros que se informen sobre cualquier riesgo de clima extremo en el área que visitan dado que ello puede afectar sus planes de viaje"
+    },
+    {
+      "sample_id": "fleurs_es_002",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9929,
+      "hypothesis": "Fue tanta la cantidad de gente que se concentró que no todos pudieron acceder al funeral en la plaza de San Pedro.",
+      "segments": [
+        [
+          1.97,
+          8.97,
+          "Fue tanta la cantidad de gente que se concentró que no todos pudieron acceder al funeral en la plaza de San Pedro."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "fue tanta la cantidad de gente que se concentró que no todos pudieron acceder al funeral en la plaza de san pedro"
+    },
+    {
+      "sample_id": "fleurs_es_003",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9974,
+      "hypothesis": "Esto parece tener sentido, ya que en la tierra no se percibe su movimiento, ¿cierto?",
+      "segments": [
+        [
+          1.49,
+          6.45,
+          "Esto parece tener sentido, ya que en la tierra no se percibe su movimiento, ¿cierto?"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "esto parece tener sentido ya que en la tierra no se percibe su movimiento ¿cierto?"
+    },
+    {
+      "sample_id": "fleurs_es_004",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.988,
+      "hypothesis": "Carpaneo participó en dos carreras individuales del campeonato a parte de la competencia del miércoles.",
+      "segments": [
+        [
+          2.19,
+          8.19,
+          "Carpaneo participó en dos carreras individuales del campeonato a parte de la competencia del miércoles."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "carpanedo participó en dos carreras individuales del campeonato aparte de la competencia del miércoles"
+    },
+    {
+      "sample_id": "fleurs_es_005",
+      "bucket": "spanish",
+      "expected_language": "es",
+      "language": "es",
+      "language_probability": 0.9726,
+      "hypothesis": "Hoy en día, las personas se escriben mensajes en las pantallas de sus computadoras, no tienen la necesidad de siquiera proximación sacapuntas.",
+      "segments": [
+        [
+          1.07,
+          9.07,
+          "Hoy en día, las personas se escriben mensajes en las pantallas de sus computadoras, no tienen la necesidad de siquiera proximación sacapuntas."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "hoy en día las personas escriben mensajes en las pantallas de sus computadoras no tienen la necesidad de siquiera aproximarse a un sacapuntas"
+    },
+    {
+      "sample_id": "mucs_cs_001",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "ja",
+      "language_probability": 0.2741,
+      "hypothesis": "はいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはい",
+      "segments": [
+        [
+          0.37,
+          6.13,
+          "はいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはいはい"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "Sample 0"
+    },
+    {
+      "sample_id": "mucs_cs_002",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.952,
+      "hypothesis": "Sappni kalam ki saiyahi ko atiyar banakar istupani raa se nikalsakhi",
+      "segments": [
+        [
+          0.0,
+          6.0,
+          "Sappni kalam ki saiyahi ko atiyar banakar istupani raa se nikalsakhi"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "Sample 1"
+    },
+    {
+      "sample_id": "mucs_cs_003",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.963,
+      "hypothesis": "چاہی جس طرح ہو چھور بنے بھی نہ کام نہیں چل سکتا",
+      "segments": [
+        [
+          0.11,
+          4.11,
+          "چاہی جس طرح ہو چھور بنے بھی نہ کام نہیں چل سکتا"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "Sample 2"
+    },
+    {
+      "sample_id": "mucs_cs_004",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.7655,
+      "hypothesis": "अ।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।",
+      "segments": [
+        [
+          0.05,
+          6.17,
+          "अ।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।।"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "Sample 3"
+    },
+    {
+      "sample_id": "mucs_cs_005",
+      "bucket": "hindi_english_code_switch",
+      "expected_language": "hi_en",
+      "language": "hi",
+      "language_probability": 0.9465,
+      "hypothesis": "Aambeh Devi ke Mandi ke karam Deh Parme vikhyat hai.",
+      "segments": [
+        [
+          0.27,
+          5.27,
+          "Aambeh Devi ke Mandi ke karam Deh Parme vikhyat hai."
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "Sample 4"
+    },
+    {
+      "sample_id": "short_hi_001",
+      "bucket": "very_short",
+      "expected_language": "hi",
+      "language": "ne",
+      "language_probability": 0.496,
+      "hypothesis": "۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔",
+      "segments": [
+        [
+          0.08,
+          4.08,
+          "۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔۔"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "उन्होंने अफवाहों को राजनीतिक बकवास और मूर्खतापूर्ण कहा"
+    },
+    {
+      "sample_id": "short_hi_002",
+      "bucket": "very_short",
+      "expected_language": "hi",
+      "language": "ne",
+      "language_probability": 0.1919,
+      "hypothesis": "لُنا کو ساتھی پہلوانوں نے بھی سک بہنج لدی",
+      "segments": [
+        [
+          0.5,
+          3.5,
+          "لُنا کو ساتھی پہلوانوں نے بھی سک بہنج لدی"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "लूना को साथी पहलवानों ने भी श्रद्धांजलि दी"
+    },
+    {
+      "sample_id": "short_hi_003",
+      "bucket": "very_short",
+      "expected_language": "hi",
+      "language": "hi",
+      "language_probability": 0.9092,
+      "hypothesis": "Chijopur Pusbana Karya Kharotkar Istova Karnasana Pochaai",
+      "segments": [
+        [
+          0.0,
+          2.0,
+          "Chijopur Pusbana Karya Kharotkar"
+        ],
+        [
+          2.0,
+          4.0,
+          "Istova Karnasana Pochaai"
+        ]
+      ],
+      "encode_count": 1,
+      "reference": "चीज़ों पर कुछ बनाकर या खरोंच कर इस जगह को नुक़सान न पहुंचाएं"
+    }
+  ],
+  "enc_off": 56,
+  "enc_on": 28,
+  "lang_diffs": [
+    [
+      "short_hi_002",
+      "pa",
+      "ne",
+      0.1614,
+      0.1919
+    ]
+  ],
+  "prob_diffs": [
+    [
+      "fleurs_hi_001",
+      "hi",
+      0.9235,
+      0.9286
+    ],
+    [
+      "fleurs_hi_002",
+      "hi",
+      0.7878,
+      0.8153
+    ],
+    [
+      "fleurs_hi_003",
+      "hi",
+      0.8037,
+      0.8215
+    ],
+    [
+      "fleurs_hi_004",
+      "hi",
+      0.8508,
+      0.8499
+    ],
+    [
+      "fleurs_hi_005",
+      "hi",
+      0.9183,
+      0.916
+    ],
+    [
+      "fleurs_hi_006",
+      "hi",
+      0.984,
+      0.9855
+    ],
+    [
+      "fleurs_hi_007",
+      "hi",
+      0.9027,
+      0.9104
+    ],
+    [
+      "fleurs_hi_008",
+      "hi",
+      0.8528,
+      0.8291
+    ],
+    [
+      "fleurs_hi_009",
+      "hi",
+      0.8773,
+      0.837
+    ],
+    [
+      "fleurs_hi_010",
+      "hi",
+      0.8184,
+      0.7901
+    ],
+    [
+      "fleurs_ta_001",
+      "ml",
+      0.5472,
+      0.5703
+    ],
+    [
+      "fleurs_ta_002",
+      "ta",
+      0.7288,
+      0.7564
+    ],
+    [
+      "fleurs_ta_003",
+      "ta",
+      0.6012,
+      0.6221
+    ],
+    [
+      "fleurs_ta_004",
+      "ml",
+      0.5413,
+      0.5403
+    ],
+    [
+      "fleurs_ta_005",
+      "ta",
+      0.9457,
+      0.9361
+    ],
+    [
+      "fleurs_es_001",
+      "es",
+      0.9976,
+      0.9979
+    ],
+    [
+      "fleurs_es_002",
+      "es",
+      0.9932,
+      0.9929
+    ],
+    [
+      "fleurs_es_003",
+      "es",
+      0.9978,
+      0.9974
+    ],
+    [
+      "fleurs_es_004",
+      "es",
+      0.9845,
+      0.988
+    ],
+    [
+      "fleurs_es_005",
+      "es",
+      0.9829,
+      0.9726
+    ],
+    [
+      "mucs_cs_001",
+      "ja",
+      0.3028,
+      0.2741
+    ],
+    [
+      "mucs_cs_002",
+      "hi",
+      0.9494,
+      0.952
+    ],
+    [
+      "mucs_cs_003",
+      "hi",
+      0.9612,
+      0.963
+    ],
+    [
+      "mucs_cs_004",
+      "hi",
+      0.7185,
+      0.7655
+    ],
+    [
+      "mucs_cs_005",
+      "hi",
+      0.9323,
+      0.9465
+    ],
+    [
+      "short_hi_001",
+      "ne",
+      0.4846,
+      0.496
+    ],
+    [
+      "short_hi_002",
+      "pa",
+      0.1614,
+      0.1919
+    ],
+    [
+      "short_hi_003",
+      "hi",
+      0.9268,
+      0.9092
+    ]
+  ],
+  "text_diffs": [
+    [
+      "short_hi_002",
+      "very_short",
+      "لُنا کو ساتھی پہلوانوں نے بھی ستبنج لدی",
+      "لُنا کو ساتھی پہلوانوں نے بھی سک بہنج لدی"
+    ]
+  ],
+  "ts_diffs": [
+    [
+      "short_hi_002",
+      [
+        [
+          0.5,
+          3.5,
+          "لُنا کو ساتھی پہلوانوں نے بھی ستبنج لدی"
+        ]
+      ],
+      [
+        [
+          0.5,
+          3.5,
+          "لُنا کو ساتھی پہلوانوں نے بھی سک بہنج لدی"
+        ]
+      ]
+    ]
+  ]
+}

@@ -156,3 +156,7 @@ CHANNEL_LAYERS = {
         'BACKEND': 'channels.layers.InMemoryChannelLayer',
     }
 }
+
+STT_ENABLED = os.getenv('STT_ENABLED', 'True').lower() == 'true'
+STT_MODEL_SIZE = os.getenv('STT_MODEL_SIZE', 'base')
+STT_COMPUTE_TYPE = os.getenv('STT_COMPUTE_TYPE', 'float32')

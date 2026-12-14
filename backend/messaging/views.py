@@ -1,6 +1,7 @@
 import os
 import re
 import logging
+import tempfile
 import threading
 import uuid
 from datetime import timedelta
@@ -25,6 +26,7 @@ from twilio.rest import Client
 from .models import AndroidDevice, Conversation, Friendship, Message, MessageReaction, MessageReceipt, Profile
 from .fcm import send_chat_message, send_friend_request, send_test_notification, send_talkie
 from .s3 import get_s3_client
+from .stt import enqueue_talkie_transcription
 
 logger = logging.getLogger(__name__)
 
@@ -204,6 +206,9 @@ def message_data(message, viewer):
         "text_body": message.text_body,
         "media_url": media_url,
         "duration_ms": message.duration_ms,
+        "transcript": message.transcript,
+        "transcript_status": message.transcript_status,
+        "transcript_meta": message.transcript_meta,
         "reply_to": {
             "id": str(message.reply_to.id),
             "sender_id": str(message.reply_to.sender_id),
@@ -474,15 +479,36 @@ def send_talkie_message(request, conversation_id):
     data.is_valid(raise_exception=True)
     recipient = c.user_b if c.user_a_id == me.id else c.user_a
     key = "talkies/" + str(c.id) + "/" + str(uuid.uuid4()) + ".m4a"
+    stt_temp_path = None
+    if settings.STT_ENABLED:
+        audio.seek(0)
+        with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as tmp:
+            for chunk in audio.chunks():
+                tmp.write(chunk)
+            stt_temp_path = tmp.name
+        audio.seek(0)
     try:
         get_s3_client().upload_fileobj(audio, settings.AWS_S3_BUCKET, key, ExtraArgs={"ContentType":"audio/mp4"})
     except Exception:
+        if stt_temp_path:
+            try: os.remove(stt_temp_path)
+            except OSError: pass
         logger.warning("Unable to upload Talkie to storage", exc_info=False)
         return Response({"detail":"Unable to upload the Talkie."}, status=502)
     with transaction.atomic():
         reply_to = _resolve_reply_to(c, data.validated_data.get("reply_to_id"))
-        message = Message.objects.create(conversation=c, sender=me, type="voice", media_object_key=key, duration_ms=data.validated_data["duration_ms"], reply_to=reply_to)
+        message = Message.objects.create(
+            conversation=c,
+            sender=me,
+            type="voice",
+            media_object_key=key,
+            duration_ms=data.validated_data["duration_ms"],
+            reply_to=reply_to,
+            transcript_status="pending" if stt_temp_path else "none",
+        )
         MessageReceipt.objects.create(message=message, user=recipient)
+    if stt_temp_path:
+        enqueue_talkie_transcription(message.id, stt_temp_path, message.duration_ms)
     presigned_url = None
     try:
         presigned_url = get_s3_client().generate_presigned_url("get_object", Params={"Bucket": settings.AWS_S3_BUCKET, "Key": key}, ExpiresIn=300)

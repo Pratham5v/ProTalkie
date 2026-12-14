@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Rigorous STT + built-in VAD benchmark on the frozen 75-clip evaluation dataset.
+Rigorous STT + Explicit/Builtin/Off VAD benchmark on the frozen 75-clip evaluation dataset.
+Records independent stage-level metrics when --vad-mode explicit is used.
 """
 
 from __future__ import annotations
@@ -17,10 +18,16 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import psutil
 from faster_whisper import WhisperModel
+from faster_whisper.audio import decode_audio
+from faster_whisper.transcribe import restore_speech_timestamps
+from faster_whisper.vad import VadOptions, collect_chunks, get_speech_timestamps, get_vad_model
 from jiwer import cer as compute_cer
 from jiwer import wer as compute_wer
+
+TARGET_VAD_SR = 16000
 
 
 def normalize_text(text: str) -> str:
@@ -51,18 +58,95 @@ def latency_stats(values: list[float]) -> dict[str, float]:
     }
 
 
+def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int) -> dict[str, Any]:
+    t_pipe0 = time.perf_counter()
+
+    t_dec0 = time.perf_counter()
+    audio = decode_audio(str(clip_path), sampling_rate=TARGET_VAD_SR)
+    audio_decode_ms = round((time.perf_counter() - t_dec0) * 1000.0, 2)
+    orig_dur_ms = round((audio.shape[0] / float(TARGET_VAD_SR)) * 1000.0, 2)
+
+    t_vad0 = time.perf_counter()
+    vad_options = VadOptions()
+    speech_chunks = get_speech_timestamps(audio, vad_options)
+    vad_ms = round((time.perf_counter() - t_vad0) * 1000.0, 2)
+
+    if not speech_chunks:
+        pipeline_ms = round((time.perf_counter() - t_pipe0) * 1000.0, 2)
+        pipeline_rtf = round(pipeline_ms / orig_dur_ms, 4) if orig_dur_ms > 0 else None
+        return {
+            "hypothesis": "",
+            "language": None,
+            "asr_invoked": False,
+            "speech_segment_count": 0,
+            "speech_chunks": [],
+            "segments": [],
+            "audio_decode_ms": audio_decode_ms,
+            "vad_ms": vad_ms,
+            "audio_collect_ms": None,
+            "asr_ms": None,
+            "postprocess_ms": None,
+            "pipeline_ms": pipeline_ms,
+            "original_audio_duration_ms": orig_dur_ms,
+            "retained_audio_duration_ms": 0.0,
+            "pipeline_rtf": pipeline_rtf,
+            "asr_rtf": None,
+            "vad_options": asdict(vad_options),
+        }
+
+    t_col0 = time.perf_counter()
+    audio_chunks, _ = collect_chunks(audio, speech_chunks)
+    retained_audio = np.concatenate(audio_chunks, axis=0)
+    audio_collect_ms = round((time.perf_counter() - t_col0) * 1000.0, 2)
+    retained_dur_ms = round((retained_audio.shape[0] / float(TARGET_VAD_SR)) * 1000.0, 2)
+
+    t_asr0 = time.perf_counter()
+    seg_iter, info = model.transcribe(retained_audio, beam_size=beam_size, vad_filter=False)
+    raw_segments = list(seg_iter)
+    asr_ms = round((time.perf_counter() - t_asr0) * 1000.0, 2)
+
+    t_post0 = time.perf_counter()
+    restored = list(restore_speech_timestamps(raw_segments, speech_chunks, TARGET_VAD_SR))
+    hyp_raw = " ".join(s.text.strip() for s in restored if s.text.strip()).strip()
+    postprocess_ms = round((time.perf_counter() - t_post0) * 1000.0, 2)
+
+    pipeline_ms = round((time.perf_counter() - t_pipe0) * 1000.0, 2)
+    pipeline_rtf = round(pipeline_ms / orig_dur_ms, 4) if orig_dur_ms > 0 else None
+    asr_rtf = round(asr_ms / orig_dur_ms, 4) if orig_dur_ms > 0 else None
+
+    return {
+        "hypothesis": hyp_raw,
+        "language": getattr(info, "language", None),
+        "asr_invoked": True,
+        "speech_segment_count": len(speech_chunks),
+        "speech_chunks": speech_chunks,
+        "segments": [{"start": s.start, "end": s.end, "text": s.text} for s in restored],
+        "audio_decode_ms": audio_decode_ms,
+        "vad_ms": vad_ms,
+        "audio_collect_ms": audio_collect_ms,
+        "asr_ms": asr_ms,
+        "postprocess_ms": postprocess_ms,
+        "pipeline_ms": pipeline_ms,
+        "original_audio_duration_ms": orig_dur_ms,
+        "retained_audio_duration_ms": retained_dur_ms,
+        "pipeline_rtf": pipeline_rtf,
+        "asr_rtf": asr_rtf,
+        "vad_options": asdict(vad_options),
+    }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Rigorous STT benchmark on frozen eval dataset.")
+    parser = argparse.ArgumentParser(description="Rigorous STT + VAD benchmark.")
     parser.add_argument("--manifest", type=Path, default=Path(__file__).resolve().parent / "manifest.jsonl")
     parser.add_argument("--model", default="base")
     parser.add_argument("--compute-type", default="int8")
     parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--cpu-threads", type=int, default=4)
     parser.add_argument("--num-workers", type=int, default=1)
-    parser.add_argument("--vad-filter", action="store_true")
+    parser.add_argument("--vad-mode", choices=["off", "builtin", "explicit"], default="explicit")
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--stage-label", default="stage3_b2a_builtin_vad")
+    parser.add_argument("--stage-label", default="stage3_b2b_explicit_vad")
     parser.add_argument("--output-json", type=Path, default=None)
     args = parser.parse_args()
 
@@ -81,55 +165,70 @@ def main() -> int:
         num_workers=args.num_workers,
         local_files_only=True,
     )
+    if args.vad_mode == "explicit":
+        get_vad_model()(np.zeros(512, dtype=np.float32))
     model_load_ms = round((time.perf_counter() - t_load0) * 1000.0, 2)
     rss_after_load_mb = round(proc.memory_info().rss / (1024 * 1024), 2)
 
-    # Warm-up both speech and non-speech paths (excluded from timing)
+    # Warm-up both speech and non-speech paths
     if args.warmup > 0 and rows:
         speech_warmup = next((r for r in rows if r["has_speech"]), rows[0])
         nonspeech_warmup = next((r for r in rows if not r["has_speech"]), rows[0])
         for _ in range(args.warmup):
             for wrow in (speech_warmup, nonspeech_warmup):
-                segs, _ = model.transcribe(
-                    str(base_dir / wrow["audio_path"]),
-                    beam_size=args.beam_size,
-                    vad_filter=args.vad_filter,
-                )
-                _ = " ".join(s.text.strip() for s in segs if s.text.strip())
+                wp = base_dir / wrow["audio_path"]
+                if args.vad_mode == "explicit":
+                    run_explicit(wp, model, args.beam_size)
+                else:
+                    segs, _ = model.transcribe(str(wp), beam_size=args.beam_size, vad_filter=(args.vad_mode == "builtin"))
+                    _ = list(segs)
 
-    clip_latencies: dict[str, list[float]] = {r["sample_id"]: [] for r in rows}
-    clip_hyps: dict[str, str] = {}
-    clip_langs: dict[str, str | None] = {}
-    clip_dur_before_s: dict[str, float] = {}
-    clip_dur_after_s: dict[str, float] = {}
-    vad_options_dict: dict[str, Any] | None = None
+    pass_results: dict[str, list[dict[str, Any]]] = {r["sample_id"]: [] for r in rows}
     pass_total_ms: list[float] = []
 
     for rep in range(1, args.repeats + 1):
         t_pass0 = time.perf_counter()
         for row in rows:
-            clip_path = base_dir / row["audio_path"]
-            t0 = time.perf_counter()
-            segments, info = model.transcribe(
-                str(clip_path),
-                beam_size=args.beam_size,
-                vad_filter=args.vad_filter,
-            )
-            hyp_raw = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
-            pipeline_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            clip_latencies[row["sample_id"]].append(pipeline_ms)
-            if rep == 1:
-                clip_hyps[row["sample_id"]] = hyp_raw
-                clip_langs[row["sample_id"]] = getattr(info, "language", None)
-                clip_dur_before_s[row["sample_id"]] = round(float(getattr(info, "duration", 0.0)), 4)
-                clip_dur_after_s[row["sample_id"]] = round(float(getattr(info, "duration_after_vad", 0.0)), 4)
-                if vad_options_dict is None and getattr(info, "vad_options", None) is not None:
-                    vad_options_dict = asdict(info.vad_options)
+            cp = base_dir / row["audio_path"]
+            if args.vad_mode == "explicit":
+                res = run_explicit(cp, model, args.beam_size)
+            else:
+                t0 = time.perf_counter()
+                segs, info = model.transcribe(str(cp), beam_size=args.beam_size, vad_filter=(args.vad_mode == "builtin"))
+                raw_segs = list(segs)
+                hyp_raw = " ".join(s.text.strip() for s in raw_segs if s.text.strip()).strip()
+                p_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                orig_ms = round(float(getattr(info, "duration", 0.0)) * 1000.0, 2)
+                ret_ms = round(float(getattr(info, "duration_after_vad", 0.0)) * 1000.0, 2)
+                res = {
+                    "hypothesis": hyp_raw,
+                    "language": getattr(info, "language", None),
+                    "asr_invoked": True,
+                    "speech_segment_count": None,
+                    "speech_chunks": None,
+                    "segments": [{"start": s.start, "end": s.end, "text": s.text} for s in raw_segs],
+                    "audio_decode_ms": None,
+                    "vad_ms": None,
+                    "audio_collect_ms": None,
+                    "asr_ms": None if args.vad_mode == "builtin" else p_ms,
+                    "postprocess_ms": None,
+                    "pipeline_ms": p_ms,
+                    "original_audio_duration_ms": orig_ms,
+                    "retained_audio_duration_ms": ret_ms,
+                    "pipeline_rtf": round(p_ms / orig_ms, 4) if orig_ms > 0 else None,
+                    "asr_rtf": None,
+                    "vad_options": asdict(info.vad_options) if getattr(info, "vad_options", None) else None,
+                }
+            pass_results[row["sample_id"]].append(res)
         pass_ms = round((time.perf_counter() - t_pass0) * 1000.0, 2)
         pass_total_ms.append(pass_ms)
         print(f"  Pass {rep}/{args.repeats} complete ({pass_ms} ms)")
 
     peak_rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 2)
+
+    def med_opt(items: list[dict[str, Any]], key: str) -> float | None:
+        vals = [x[key] for x in items if x[key] is not None]
+        return round(statistics.median(vals), 4) if vals else None
 
     per_clip: list[dict[str, Any]] = []
     bucket_refs: dict[str, list[str]] = defaultdict(list)
@@ -140,34 +239,68 @@ def main() -> int:
     non_speech_total = 0
     non_speech_raw_nonempty = 0
     non_speech_lexical_nonempty = 0
-    hallucination_examples: list[dict[str, Any]] = []
-
     speech_empty_count = 0
     speech_vad_false_rejections = 0
+    asr_invoked_count = 0
+    asr_bypassed_count = 0
 
     all_ms: list[float] = []
     speech_ms: list[float] = []
     nonspeech_ms: list[float] = []
-    rtfs: list[float] = []
+    decode_ms_list: list[float] = []
+    vad_ms_list: list[float] = []
+    collect_ms_list: list[float] = []
+    asr_ms_list: list[float] = []
+    post_ms_list: list[float] = []
+    pipe_rtfs: list[float] = []
+    asr_rtfs: list[float] = []
 
-    total_before_vad_s = 0.0
-    total_after_vad_s = 0.0
+    total_orig_ms = 0.0
+    total_ret_ms = 0.0
+    vad_options_dict = None
 
     for row in rows:
         sid = row["sample_id"]
-        dur_ms = int(row["duration_ms"])
-        med_ms = round(statistics.median(clip_latencies[sid]), 2)
-        rtf = round(med_ms / float(dur_ms), 4) if dur_ms > 0 else 0.0
-        all_ms.append(med_ms)
-        rtfs.append(rtf)
+        runs = pass_results[sid]
+        first = runs[0]
+        if vad_options_dict is None and first["vad_options"] is not None:
+            vad_options_dict = first["vad_options"]
 
-        dur_before_s = clip_dur_before_s[sid]
-        dur_after_s = clip_dur_after_s[sid]
-        total_before_vad_s += dur_before_s
-        total_after_vad_s += dur_after_s
-        retention = round(dur_after_s / dur_before_s, 4) if dur_before_s > 0 else 0.0
+        med_pipe_ms = med_opt(runs, "pipeline_ms") or 0.0
+        med_dec_ms = med_opt(runs, "audio_decode_ms")
+        med_vad_ms = med_opt(runs, "vad_ms")
+        med_col_ms = med_opt(runs, "audio_collect_ms")
+        med_asr_ms = med_opt(runs, "asr_ms")
+        med_post_ms = med_opt(runs, "postprocess_ms")
 
-        hyp_raw = clip_hyps[sid]
+        orig_ms = first["original_audio_duration_ms"] or float(row["duration_ms"])
+        ret_ms = first["retained_audio_duration_ms"]
+        total_orig_ms += orig_ms
+        total_ret_ms += ret_ms
+        pipe_rtf = round(med_pipe_ms / orig_ms, 4) if orig_ms > 0 else 0.0
+        asr_rtf = round(med_asr_ms / orig_ms, 4) if (med_asr_ms is not None and orig_ms > 0) else None
+
+        all_ms.append(med_pipe_ms)
+        pipe_rtfs.append(pipe_rtf)
+        if med_dec_ms is not None:
+            decode_ms_list.append(med_dec_ms)
+        if med_vad_ms is not None:
+            vad_ms_list.append(med_vad_ms)
+        if med_col_ms is not None:
+            collect_ms_list.append(med_col_ms)
+        if med_asr_ms is not None:
+            asr_ms_list.append(med_asr_ms)
+        if med_post_ms is not None:
+            post_ms_list.append(med_post_ms)
+        if asr_rtf is not None:
+            asr_rtfs.append(asr_rtf)
+
+        if first["asr_invoked"]:
+            asr_invoked_count += 1
+        else:
+            asr_bypassed_count += 1
+
+        hyp_raw = first["hypothesis"]
         ref_norm = normalize_text(row["ground_truth_transcript"])
         hyp_norm = normalize_text(hyp_raw)
         bucket = row["bucket"]
@@ -175,7 +308,7 @@ def main() -> int:
         clip_wer = None
         clip_cer = None
         if row["has_speech"]:
-            speech_ms.append(med_ms)
+            speech_ms.append(med_pipe_ms)
             all_refs.append(ref_norm)
             all_hyps.append(hyp_norm)
             bucket_refs[bucket].append(ref_norm)
@@ -184,35 +317,41 @@ def main() -> int:
             clip_cer = round(float(compute_cer(ref_norm, hyp_norm)), 4)
             if not hyp_norm:
                 speech_empty_count += 1
-            if args.vad_filter and dur_after_s == 0.0:
+            if args.vad_mode != "off" and ret_ms == 0.0:
                 speech_vad_false_rejections += 1
         else:
-            nonspeech_ms.append(med_ms)
+            nonspeech_ms.append(med_pipe_ms)
             non_speech_total += 1
             if hyp_raw.strip():
                 non_speech_raw_nonempty += 1
             if hyp_norm:
                 non_speech_lexical_nonempty += 1
-                hallucination_examples.append(
-                    {"sample_id": sid, "bucket": bucket, "hallucinated_text": hyp_raw}
-                )
 
         per_clip.append(
             {
                 "sample_id": sid,
                 "bucket": bucket,
                 "has_speech": row["has_speech"],
-                "duration_ms": dur_ms,
-                "duration_before_vad_s": dur_before_s,
-                "duration_after_vad_s": dur_after_s,
-                "audio_retention_ratio": retention,
-                "pipeline_ms_passes": clip_latencies[sid],
-                "pipeline_ms_median": med_ms,
-                "rtf": rtf,
+                "original_audio_duration_ms": orig_ms,
+                "retained_audio_duration_ms": ret_ms,
+                "audio_retention_ratio": round(ret_ms / orig_ms, 4) if orig_ms > 0 else 0.0,
+                "speech_segment_count": first["speech_segment_count"],
+                "speech_chunks": first["speech_chunks"],
+                "asr_invoked": first["asr_invoked"],
+                "audio_decode_ms": med_dec_ms,
+                "vad_ms": med_vad_ms,
+                "audio_collect_ms": med_col_ms,
+                "asr_ms": med_asr_ms,
+                "postprocess_ms": med_post_ms,
+                "pipeline_ms": med_pipe_ms,
+                "pipeline_ms_passes": [x["pipeline_ms"] for x in runs],
+                "pipeline_rtf": pipe_rtf,
+                "asr_rtf": asr_rtf,
                 "wer": clip_wer,
                 "cer": clip_cer,
-                "language": clip_langs[sid],
+                "language": first["language"],
                 "hypothesis": hyp_raw,
+                "segments": first["segments"],
             }
         )
 
@@ -228,18 +367,22 @@ def main() -> int:
         "cpu_threads": args.cpu_threads,
         "num_workers": args.num_workers,
         "beam_size": args.beam_size,
-        "vad_enabled": args.vad_filter,
+        "vad_mode": args.vad_mode,
         "vad_options": vad_options_dict,
-        "instrumentation_limitations": [
-            "Built-in vad_filter=True does not expose standalone VAD-only runtime (vad_ms).",
-            "In faster-whisper 1.2.1, when duration_after_vad == 0 and language is None, detect_language() still runs on empty features before decoder short-circuits.",
-        ],
+        "timing_boundaries_note": (
+            "audio_decode_ms = PyAV decode + 16kHz resample; vad_ms = Silero ONNX get_speech_timestamps; "
+            "audio_collect_ms = collect_chunks + concatenate; asr_ms = WhisperModel.transcribe(retained_audio) "
+            "(includes feature extraction, language detection, encoder, and decoder) + generator consumption; "
+            "postprocess_ms = restore_speech_timestamps + text join; pipeline_ms = total end-to-end."
+        ),
         "warmup_runs": args.warmup,
         "repeats": args.repeats,
         "pass_total_ms": pass_total_ms,
         "clips_total": len(rows),
         "speech_clips": len(all_refs),
         "non_speech_clips": non_speech_total,
+        "asr_invoked_count": asr_invoked_count,
+        "asr_bypassed_count": asr_bypassed_count,
         "model_load_ms": model_load_ms,
         "rss_before_mb": rss_before_mb,
         "rss_after_load_mb": rss_after_load_mb,
@@ -248,25 +391,28 @@ def main() -> int:
         "overall_cer": overall_cer,
         "bucket_wer": bucket_wer,
         "bucket_cer": bucket_cer,
-        "non_speech_hallucinations": non_speech_lexical_nonempty,
-        "non_speech_hallucination_rate": round(non_speech_lexical_nonempty / non_speech_total, 4) if non_speech_total else 0.0,
         "non_speech_raw_nonempty_count": non_speech_raw_nonempty,
         "non_speech_raw_nonempty_rate": round(non_speech_raw_nonempty / non_speech_total, 4) if non_speech_total else 0.0,
         "non_speech_lexical_nonempty_count": non_speech_lexical_nonempty,
         "non_speech_lexical_nonempty_rate": round(non_speech_lexical_nonempty / non_speech_total, 4) if non_speech_total else 0.0,
-        "hallucination_examples": hallucination_examples,
         "speech_empty_transcript_count": speech_empty_count,
         "speech_empty_transcript_rate": round(speech_empty_count / len(all_refs), 4) if all_refs else 0.0,
         "speech_vad_false_rejection_count": speech_vad_false_rejections,
-        "total_duration_before_vad_s": round(total_before_vad_s, 2),
-        "total_duration_after_vad_s": round(total_after_vad_s, 2),
-        "overall_audio_retention_ratio": round(total_after_vad_s / total_before_vad_s, 4) if total_before_vad_s > 0 else 0.0,
+        "total_original_duration_s": round(total_orig_ms / 1000.0, 2),
+        "total_retained_duration_s": round(total_ret_ms / 1000.0, 2),
+        "overall_audio_retention_ratio": round(total_ret_ms / total_orig_ms, 4) if total_orig_ms > 0 else 0.0,
         "pipeline_ms_overall": latency_stats(all_ms),
         "pipeline_ms_speech": latency_stats(speech_ms),
         "pipeline_ms_nonspeech": latency_stats(nonspeech_ms),
-        "rtf_mean": round(statistics.mean(rtfs), 4),
-        "rtf_p50": percentile(rtfs, 50),
-        "rtf_p95": percentile(rtfs, 95),
+        "stage_ms_audio_decode": latency_stats(decode_ms_list),
+        "stage_ms_vad": latency_stats(vad_ms_list),
+        "stage_ms_audio_collect": latency_stats(collect_ms_list),
+        "stage_ms_asr_when_invoked": latency_stats(asr_ms_list),
+        "stage_ms_postprocess": latency_stats(post_ms_list),
+        "pipeline_rtf_mean": round(statistics.mean(pipe_rtfs), 4),
+        "pipeline_rtf_p50": percentile(pipe_rtfs, 50),
+        "pipeline_rtf_p95": percentile(pipe_rtfs, 95),
+        "asr_rtf_when_invoked_mean": round(statistics.mean(asr_rtfs), 4) if asr_rtfs else None,
         "clips": per_clip,
     }
 
@@ -274,15 +420,13 @@ def main() -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print("\n=== BENCHMARK SUMMARY (B2A) ===")
-    print(f"Stage: {summary['stage']} ({args.model}, {args.compute_type}, vad={args.vad_filter})")
+    print("\n=== BENCHMARK SUMMARY (B2B) ===")
+    print(f"Stage: {summary['stage']} (vad_mode={args.vad_mode}, asr_invoked={asr_invoked_count}, bypassed={asr_bypassed_count})")
     print(f"Overall WER: {overall_wer * 100:.2f}% | Overall CER: {overall_cer * 100:.2f}%")
-    print(f"Bucket WER:  { {k: f'{v*100:.2f}%' for k, v in bucket_wer.items()} }")
-    print(f"Non-speech lexical hallucinations: {non_speech_lexical_nonempty}/{non_speech_total} ({summary['non_speech_lexical_nonempty_rate']*100:.1f}%) | raw non-empty: {non_speech_raw_nonempty}/{non_speech_total}")
-    print(f"Speech empty transcripts: {speech_empty_count}/{len(all_refs)} | VAD false rejections: {speech_vad_false_rejections}")
-    print(f"Audio duration: {total_before_vad_s:.2f}s -> {total_after_vad_s:.2f}s (retention={summary['overall_audio_retention_ratio']*100:.1f}%)")
+    print(f"Non-speech hallucinations: raw={non_speech_raw_nonempty}/{non_speech_total}, lexical={non_speech_lexical_nonempty}/{non_speech_total}")
     print(f"Pipeline ms overall: {summary['pipeline_ms_overall']} | speech: {summary['pipeline_ms_speech']} | non-speech: {summary['pipeline_ms_nonspeech']}")
-    print(f"RTF: mean={summary['rtf_mean']} | p50={summary['rtf_p50']} | p95={summary['rtf_p95']} | Kernel Peak RSS={peak_rss_mb} MB")
+    print(f"Stages (mean): decode={summary['stage_ms_audio_decode']['mean']}ms, vad={summary['stage_ms_vad']['mean']}ms, collect={summary['stage_ms_audio_collect']['mean']}ms, asr={summary['stage_ms_asr_when_invoked']['mean']}ms, post={summary['stage_ms_postprocess']['mean']}ms")
+    print(f"Pipeline RTF: mean={summary['pipeline_rtf_mean']} | p50={summary['pipeline_rtf_p50']} | p95={summary['pipeline_rtf_p95']} | Peak RSS={peak_rss_mb} MB")
     return 0
 
 

@@ -508,7 +508,19 @@ class TalkieTranscriptionStatusTests(TestCase):
             "rtf": 0.1833,
             "model": "base",
             "compute_type": "int8",
+            "vad_mode": "explicit",
             "vad_enabled": True,
+            "asr_invoked": False,
+            "speech_segment_count": 0,
+            "audio_decode_ms": 22.0,
+            "vad_ms": 9.5,
+            "audio_collect_ms": None,
+            "asr_ms": None,
+            "postprocess_ms": None,
+            "original_audio_duration_ms": 3000.0,
+            "retained_audio_duration_ms": 0.0,
+            "pipeline_rtf": 0.0105,
+            "asr_rtf": None,
             "is_no_speech": True,
         }):
             _run_talkie_transcription(str(m_ns.id), t1, 3000)
@@ -522,3 +534,55 @@ class TalkieTranscriptionStatusTests(TestCase):
 
         m_err.refresh_from_db()
         self.assertEqual(m_err.transcript_status, "failed")
+
+    def test_explicit_vad_early_exit_never_invokes_whisper(self):
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from messaging.stt import _transcribe_explicit_vad
+
+        mock_loader = MagicMock()
+        with (
+            patch("faster_whisper.audio.decode_audio", return_value=np.zeros(32000, dtype=np.float32)),
+            patch("faster_whisper.vad.get_speech_timestamps", return_value=[]),
+        ):
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+
+        mock_loader.assert_not_called()
+        self.assertFalse(res["asr_invoked"])
+        self.assertTrue(res["is_no_speech"])
+        self.assertEqual(res["speech_segment_count"], 0)
+        self.assertIsNone(res["asr_ms"])
+        self.assertIsNone(res["asr_rtf"])
+        self.assertEqual(res["transcript"], "")
+
+    def test_explicit_vad_speech_and_timestamp_restoration(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from messaging.stt import _transcribe_explicit_vad
+
+        # 5s audio, speech chunk from 2.0s (32000) to 4.0s (64000)
+        fake_audio = np.zeros(80000, dtype=np.float32)
+        chunks = [{"start": 32000, "end": 64000}]
+        fake_seg = SimpleNamespace(start=0.1, end=1.8, text=" Hello world", words=None)
+        mock_model = MagicMock()
+        mock_model.transcribe.return_value = (iter([fake_seg]), SimpleNamespace(language="en"))
+        mock_loader = MagicMock(return_value=mock_model)
+
+        with (
+            patch("faster_whisper.audio.decode_audio", return_value=fake_audio),
+            patch("faster_whisper.vad.get_speech_timestamps", return_value=chunks),
+        ):
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+
+        mock_loader.assert_called_once()
+        mock_model.transcribe.assert_called_once()
+        _, kwargs = mock_model.transcribe.call_args
+        self.assertEqual(kwargs.get("vad_filter"), False)
+        self.assertTrue(res["asr_invoked"])
+        self.assertFalse(res["is_no_speech"])
+        self.assertEqual(res["speech_segment_count"], 1)
+        self.assertEqual(res["transcript"], "Hello world")
+        # 2.0s leading silence + 0.1s..1.8s -> 2.1s..3.8s
+        self.assertEqual(res["segments"][0]["start"], 2.1)
+        self.assertEqual(res["segments"][0]["end"], 3.8)

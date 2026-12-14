@@ -159,4 +159,5 @@ CHANNEL_LAYERS = {
 
 STT_ENABLED = os.getenv('STT_ENABLED', 'True').lower() == 'true'
 STT_MODEL_SIZE = os.getenv('STT_MODEL_SIZE', 'base')
-STT_COMPUTE_TYPE = os.getenv('STT_COMPUTE_TYPE', 'float32')
+STT_COMPUTE_TYPE = os.getenv('STT_COMPUTE_TYPE', 'int8')
+STT_CPU_THREADS = int(os.getenv('STT_CPU_THREADS', '4'))

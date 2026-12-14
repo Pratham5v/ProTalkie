@@ -29,6 +29,8 @@ def get_whisper_model():
         settings.STT_MODEL_SIZE,
         device="cpu",
         compute_type=settings.STT_COMPUTE_TYPE,
+        cpu_threads=settings.STT_CPU_THREADS,
+        num_workers=1,
     )
 
 

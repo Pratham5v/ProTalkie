@@ -11,8 +11,9 @@ Upstream attribution:
 
 Compatibility:
   Tested and pinned for `faster-whisper==1.2.1` (`ctranslate2==4.9.3`).
-  Falls back to public `WhisperModel.transcribe()` whenever preconditions are
-  not met or if an incompatible internal signature raises AttributeError/TypeError.
+  Uses an experimental language-probability heuristic guard (`min_lang_prob=0.5`);
+  this heuristic does not guarantee accurate language detection and falls back to
+  public `WhisperModel.transcribe()` on low-confidence clips.
 """
 
 from __future__ import annotations
@@ -78,6 +79,33 @@ def _build_transcription_options(
     )
 
 
+def _fallback_reason(
+    model: Any,
+    *,
+    language: Optional[str],
+    vad_filter: bool,
+    clip_timestamps: str | list[float],
+    multilingual: bool,
+    language_detection_segments: int,
+) -> Optional[str]:
+    if language is not None:
+        return "explicit_language"
+    if vad_filter:
+        return "vad_filter_enabled"
+    if clip_timestamps != "0":
+        return "non_default_clip_timestamps"
+    if multilingual:
+        return "multilingual_per_segment"
+    if language_detection_segments != 1:
+        return "multi_segment_lang_detect"
+    if not bool(getattr(getattr(model, "model", None), "is_multilingual", False)):
+        return "non_multilingual_model"
+    required = ("feature_extractor", "encode", "generate_segments", "hf_tokenizer")
+    if not all(hasattr(model, attr) for attr in required) or not hasattr(model.model, "detect_language"):
+        return "incompatible_private_api"
+    return None
+
+
 def transcribe_with_encoder_reuse(
     model: Any,
     audio: np.ndarray,
@@ -89,24 +117,29 @@ def transcribe_with_encoder_reuse(
     multilingual: bool = False,
     language_detection_segments: int = 1,
     language_detection_threshold: float = 0.5,
+    min_lang_prob: Optional[float] = 0.5,
     chunk_length: Optional[int] = None,
     vad_filter: bool = False,
+    meta_out: Optional[dict[str, Any]] = None,
 ) -> Tuple[Iterable[Segment], TranscriptionInfo]:
     """Transcribe a 16 kHz waveform reusing window-0 encoder output for language detection.
 
     Strictly request-local: no encoder outputs or languages are cached across calls.
-    Falls back to public `model.transcribe(...)` for any unsupported configuration.
+    Falls back to public `model.transcribe(...)` for unsupported configs or when
+    `language_probability < min_lang_prob` (experimental heuristic guard).
     """
-    can_reuse = (
-        language is None
-        and not vad_filter
-        and clip_timestamps == "0"
-        and not multilingual
-        and language_detection_segments == 1
-        and bool(getattr(getattr(model, "model", None), "is_multilingual", False))
-    )
-    if not can_reuse:
-        return model.transcribe(
+    def _set_meta(applied: bool, reason: Optional[str], lang: Optional[str] = None, prob: Optional[float] = None):
+        if meta_out is not None:
+            meta_out.update({
+                "encoder_reuse_requested": True,
+                "encoder_reuse_applied": applied,
+                "encoder_reuse_fallback_reason": reason,
+                "detected_language": lang,
+                "language_probability": round(float(prob), 4) if prob is not None else None,
+            })
+
+    def _public_fallback(reason: str, det_lang: Optional[str] = None, det_prob: Optional[float] = None):
+        segs, info = model.transcribe(
             audio,
             language=language,
             beam_size=beam_size,
@@ -118,82 +151,80 @@ def transcribe_with_encoder_reuse(
             language_detection_segments=language_detection_segments,
             language_detection_threshold=language_detection_threshold,
         )
-
-    try:
-        sampling_rate = model.feature_extractor.sampling_rate
-        duration = float(audio.shape[0]) / float(sampling_rate)
-        features = model.feature_extractor(audio, chunk_length=chunk_length)
-
-        # Match generate_segments() window 0 exactly: content_frames = features.shape[-1] - 1.
-        content_frames = features.shape[-1] - 1
-        if content_frames <= 0:
-            return model.transcribe(
-                audio,
-                language=language,
-                beam_size=beam_size,
-                temperature=temperature,
-                clip_timestamps=clip_timestamps,
-                multilingual=multilingual,
-                vad_filter=vad_filter,
-                chunk_length=chunk_length,
-                language_detection_segments=language_detection_segments,
-                language_detection_threshold=language_detection_threshold,
-            )
-
-        segment_size = min(model.feature_extractor.nb_max_frames, content_frames)
-        first_window = pad_or_trim(features[:, :segment_size])
-
-        # Request-local StorageView; passed only to window 0 of generate_segments().
-        encoder_output = model.encode(first_window)
-        results = model.model.detect_language(encoder_output)[0]
-        all_language_probs = [(token[2:-2], float(prob)) for (token, prob) in results]
-        detected_language, language_probability = all_language_probs[0]
-
-        tokenizer = Tokenizer(
-            model.hf_tokenizer,
-            model.model.is_multilingual,
-            task="transcribe",
-            language=detected_language,
-        )
-        options = _build_transcription_options(
-            tokenizer,
-            beam_size=beam_size,
-            temperature=temperature,
-            clip_timestamps=clip_timestamps,
-            multilingual=multilingual,
-        )
-        segments = model.generate_segments(
-            features,
-            tokenizer,
-            options,
+        _set_meta(
             False,
-            encoder_output,
+            reason,
+            getattr(info, "language", det_lang),
+            getattr(info, "language_probability", det_prob),
         )
-        info = TranscriptionInfo(
-            language=detected_language,
-            language_probability=language_probability,
-            duration=duration,
-            duration_after_vad=duration,
-            transcription_options=options,
-            vad_options=None,
-            all_language_probs=all_language_probs,
+        return segs, info
+
+    reason = _fallback_reason(
+        model,
+        language=language,
+        vad_filter=vad_filter,
+        clip_timestamps=clip_timestamps,
+        multilingual=multilingual,
+        language_detection_segments=language_detection_segments,
+    )
+    if reason is not None:
+        return _public_fallback(reason)
+
+    sampling_rate = model.feature_extractor.sampling_rate
+    duration = float(audio.shape[0]) / float(sampling_rate)
+    features = model.feature_extractor(audio, chunk_length=chunk_length)
+
+    # Match generate_segments() window 0 exactly: content_frames = features.shape[-1] - 1.
+    content_frames = features.shape[-1] - 1
+    if content_frames <= 0:
+        return _public_fallback("empty_or_short_features")
+
+    segment_size = min(model.feature_extractor.nb_max_frames, content_frames)
+    first_window = pad_or_trim(features[:, :segment_size])
+
+    # Request-local StorageView; passed only to window 0 of generate_segments().
+    encoder_output = model.encode(first_window)
+    results = model.model.detect_language(encoder_output)[0]
+    all_language_probs = [(token[2:-2], float(prob)) for (token, prob) in results]
+    detected_language, language_probability = all_language_probs[0]
+
+    if min_lang_prob is not None and language_probability < min_lang_prob:
+        logger.debug(
+            "Encoder reuse skipped: detected language=%s prob=%.4f < min_lang_prob=%.4f",
+            detected_language,
+            language_probability,
+            min_lang_prob,
         )
-        return segments, info
-    except (AttributeError, TypeError) as exc:
-        logger.warning(
-            "Encoder reuse adapter incompatible with faster-whisper runtime (%s); "
-            "falling back to public model.transcribe().",
-            exc,
-        )
-        return model.transcribe(
-            audio,
-            language=language,
-            beam_size=beam_size,
-            temperature=temperature,
-            clip_timestamps=clip_timestamps,
-            multilingual=multilingual,
-            vad_filter=vad_filter,
-            chunk_length=chunk_length,
-            language_detection_segments=language_detection_segments,
-            language_detection_threshold=language_detection_threshold,
-        )
+        return _public_fallback("low_language_probability", detected_language, language_probability)
+
+    tokenizer = Tokenizer(
+        model.hf_tokenizer,
+        model.model.is_multilingual,
+        task="transcribe",
+        language=detected_language,
+    )
+    options = _build_transcription_options(
+        tokenizer,
+        beam_size=beam_size,
+        temperature=temperature,
+        clip_timestamps=clip_timestamps,
+        multilingual=multilingual,
+    )
+    segments = model.generate_segments(
+        features,
+        tokenizer,
+        options,
+        False,
+        encoder_output,
+    )
+    info = TranscriptionInfo(
+        language=detected_language,
+        language_probability=language_probability,
+        duration=duration,
+        duration_after_vad=duration,
+        transcription_options=options,
+        vad_options=None,
+        all_language_probs=all_language_probs,
+    )
+    _set_meta(True, None, detected_language, language_probability)
+    return segments, info

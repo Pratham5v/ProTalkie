@@ -138,8 +138,16 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
     t_asr0 = time.perf_counter()
     beam_size = getattr(settings, 'STT_BEAM_SIZE', 5)
     use_reuse = getattr(settings, 'STT_REUSE_ENCODER', False) if reuse_encoder is None else reuse_encoder
+    min_lang_prob = getattr(settings, 'STT_REUSE_ENCODER_MIN_LANG_PROB', 0.5)
+    reuse_meta: dict[str, Any] = {
+        'encoder_reuse_requested': use_reuse,
+        'encoder_reuse_applied': False,
+        'encoder_reuse_fallback_reason': None if use_reuse else 'disabled',
+    }
     if use_reuse:
-        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size)
+        seg_iter, info = transcribe_with_encoder_reuse(
+            model, retained_audio, beam_size=beam_size, min_lang_prob=min_lang_prob, meta_out=reuse_meta
+        )
     else:
         seg_iter, info = model.transcribe(retained_audio, vad_filter=False, beam_size=beam_size)
     raw_segments = list(seg_iter)
@@ -161,6 +169,10 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
         "vad_mode": "explicit",
         "beam_size": beam_size,
         "reuse_encoder": use_reuse,
+        "encoder_reuse_requested": reuse_meta["encoder_reuse_requested"],
+        "encoder_reuse_applied": reuse_meta["encoder_reuse_applied"],
+        "encoder_reuse_fallback_reason": reuse_meta["encoder_reuse_fallback_reason"],
+        "language_probability": round(float(getattr(info, "language_probability", 0.0)), 4) if getattr(info, "language_probability", None) is not None else None,
         "vad_enabled": True,
         "asr_invoked": True,
         "is_no_speech": False,

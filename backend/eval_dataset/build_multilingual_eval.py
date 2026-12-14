@@ -100,7 +100,7 @@ def collect_fleurs(lang_code: str, bucket: str, target_n: int, max_dur: float = 
 
 
 def collect_mucs_hinglish(target_n: int = 5):
-    print("Streaming dianavdavidson/mucs-hinglish-blindtest for code_switching...", flush=True)
+    print("Streaming AdityK2409/mucs for code_switching...", flush=True)
     rows = []
     for ds_id, splits in [
         ("AdityK2409/mucs", ["train", "test", "validation"]),

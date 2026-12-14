@@ -545,7 +545,7 @@ class TalkieTranscriptionStatusTests(TestCase):
             patch("faster_whisper.audio.decode_audio", return_value=np.zeros(32000, dtype=np.float32)),
             patch("faster_whisper.vad.get_speech_timestamps", return_value=[]),
         ):
-            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader, reuse_encoder=False)
 
         mock_loader.assert_not_called()
         self.assertFalse(res["asr_invoked"])
@@ -573,7 +573,7 @@ class TalkieTranscriptionStatusTests(TestCase):
             patch("faster_whisper.audio.decode_audio", return_value=fake_audio),
             patch("faster_whisper.vad.get_speech_timestamps", return_value=chunks),
         ):
-            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader, reuse_encoder=False)
 
         mock_loader.assert_called_once()
         mock_model.transcribe.assert_called_once()
@@ -616,7 +616,7 @@ class TalkieTranscriptionStatusTests(TestCase):
             patch("faster_whisper.audio.decode_audio", return_value=fake_audio),
             patch("faster_whisper.vad.get_speech_timestamps", return_value=chunks),
         ):
-            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader, reuse_encoder=False)
 
         _, kwargs = mock_model.transcribe.call_args
         self.assertEqual(kwargs.get("beam_size"), 3)
@@ -712,6 +712,7 @@ class TalkieTranscriptionStatusTests(TestCase):
         self.assertEqual(mock_model.encode.call_count, 2)
 
     def test_encoder_reuse_fallbacks_for_short_explicit_unsupported_and_error(self):
+        from types import SimpleNamespace
         from unittest.mock import MagicMock
         import numpy as np
         from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
@@ -743,16 +744,26 @@ class TalkieTranscriptionStatusTests(TestCase):
         m3.transcribe.assert_called_once()
         m3.encode.assert_not_called()
 
-        # 4. Private API AttributeError -> safe fallback to model.transcribe
-        m4 = MagicMock()
+        # 4. Missing private API attribute -> safe fallback to model.transcribe with reason
+        m4 = MagicMock(spec=["model", "feature_extractor", "encode", "hf_tokenizer", "transcribe"])
         m4.model.is_multilingual = True
-        m4.feature_extractor.sampling_rate = 16000
-        m4.feature_extractor.nb_max_frames = 3000
-        m4.feature_extractor.return_value = np.zeros((80, 100), dtype=np.float32)
-        m4.encode.side_effect = AttributeError("private api changed")
-        m4.transcribe.return_value = (iter([]), MagicMock())
-        transcribe_with_encoder_reuse(m4, np.zeros(16000, dtype=np.float32))
+        m4.model.detect_language = MagicMock()
+        m4.transcribe.return_value = (iter([]), SimpleNamespace(language="en", language_probability=0.9))
+        meta4 = {}
+        transcribe_with_encoder_reuse(m4, np.zeros(16000, dtype=np.float32), meta_out=meta4)
         m4.transcribe.assert_called_once()
+        self.assertFalse(meta4["encoder_reuse_applied"])
+        self.assertEqual(meta4["encoder_reuse_fallback_reason"], "incompatible_private_api")
+
+        # 5. Genuine implementation defect (RuntimeError) is NOT swallowed
+        m5 = MagicMock()
+        m5.model.is_multilingual = True
+        m5.feature_extractor.sampling_rate = 16000
+        m5.feature_extractor.nb_max_frames = 3000
+        m5.feature_extractor.return_value = np.zeros((80, 100), dtype=np.float32)
+        m5.encode.side_effect = RuntimeError("genuine bug")
+        with self.assertRaises(RuntimeError):
+            transcribe_with_encoder_reuse(m5, np.zeros(16000, dtype=np.float32))
 
     def test_encoder_reuse_timestamp_restoration_and_concurrent_isolation(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -815,3 +826,39 @@ class TalkieTranscriptionStatusTests(TestCase):
             r1, r2 = list(pool.map(run_isolated, ["req-a", "req-b"]))
         self.assertEqual(r1, ("req-a", "req-a"))
         self.assertEqual(r2, ("req-b", "req-b"))
+
+    def test_encoder_reuse_low_language_probability_guard_and_benchmark_regression(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from pathlib import Path
+        from messaging.asr.encoder_reuse import transcribe_with_encoder_reuse
+        from eval_dataset import benchmark_stt
+
+        # Low language probability (< 0.5) triggers fallback to model.transcribe
+        m = MagicMock()
+        m.model.is_multilingual = True
+        m.feature_extractor.sampling_rate = 16000
+        m.feature_extractor.nb_max_frames = 3000
+        m.feature_extractor.return_value = np.zeros((80, 200), dtype=np.float32)
+        m.encode.return_value = object()
+        m.model.detect_language.return_value = [[("<|ne|>", 0.19), ("<|pa|>", 0.16)]]
+        m.transcribe.return_value = (iter([]), SimpleNamespace(language="pa", language_probability=0.16))
+
+        meta = {}
+        transcribe_with_encoder_reuse(m, np.zeros(16000, dtype=np.float32), min_lang_prob=0.5, meta_out=meta)
+        m.transcribe.assert_called_once()
+        m.generate_segments.assert_not_called()
+        self.assertTrue(meta["encoder_reuse_requested"])
+        self.assertFalse(meta["encoder_reuse_applied"])
+        self.assertEqual(meta["encoder_reuse_fallback_reason"], "low_language_probability")
+
+        # Regression test: benchmark_stt.run_explicit(..., reuse_encoder=True) invokes transcribe_with_encoder_reuse
+        fake_audio = np.zeros(32000, dtype=np.float32)
+        with (
+            patch.object(benchmark_stt, "decode_audio", return_value=fake_audio),
+            patch.object(benchmark_stt, "get_speech_timestamps", return_value=[{"start": 0, "end": 16000}]),
+            patch.object(benchmark_stt, "transcribe_with_encoder_reuse", return_value=(iter([]), SimpleNamespace(language="en", language_probability=0.99))) as mock_reuse,
+        ):
+            benchmark_stt.run_explicit(Path("dummy.m4a"), m, beam_size=5, reuse_encoder=True, min_lang_prob=0.5)
+        mock_reuse.assert_called_once()

@@ -63,7 +63,7 @@ def latency_stats(values: list[float]) -> dict[str, float]:
     }
 
 
-def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_encoder: bool = False) -> dict[str, Any]:
+def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_encoder: bool = False, min_lang_prob: float = 0.5) -> dict[str, Any]:
     t_pipe0 = time.perf_counter()
 
     t_dec0 = time.perf_counter()
@@ -106,8 +106,9 @@ def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_enc
     retained_dur_ms = round((retained_audio.shape[0] / float(TARGET_VAD_SR)) * 1000.0, 2)
 
     t_asr0 = time.perf_counter()
+    reuse_meta: dict[str, Any] = {'encoder_reuse_requested': reuse_encoder, 'encoder_reuse_applied': False, 'encoder_reuse_fallback_reason': None if reuse_encoder else 'disabled'}
     if reuse_encoder:
-        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size)
+        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size, min_lang_prob=min_lang_prob, meta_out=reuse_meta)
     else:
         seg_iter, info = model.transcribe(retained_audio, beam_size=beam_size, vad_filter=False)
     raw_segments = list(seg_iter)
@@ -162,6 +163,7 @@ def main() -> int:
     parser.add_argument("--compute-type", default="int8")
     parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--reuse-encoder", action="store_true")
+    parser.add_argument("--min-lang-prob", type=float, default=0.5)
     parser.add_argument("--cpu-threads", type=int, default=4)
     parser.add_argument("--num-workers", type=int, default=1)
     parser.add_argument("--vad-mode", choices=["off", "builtin", "explicit"], default="explicit")
@@ -212,7 +214,7 @@ def main() -> int:
         for row in rows:
             cp = base_dir / row["audio_path"]
             if args.vad_mode == "explicit":
-                res = run_explicit(cp, model, args.beam_size, reuse_encoder=args.reuse_encoder)
+                res = run_explicit(cp, model, args.beam_size, reuse_encoder=args.reuse_encoder, min_lang_prob=args.min_lang_prob)
             else:
                 t0 = time.perf_counter()
                 segs, info = model.transcribe(str(cp), beam_size=args.beam_size, vad_filter=(args.vad_mode == "builtin"))

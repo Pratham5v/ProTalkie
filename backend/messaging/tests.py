@@ -477,3 +477,48 @@ class WebSocketTests(TransactionTestCase):
         self.assertEqual(created.status_code, 201)
         self.assertEqual(created.data["type"], "video")
 
+class TalkieTranscriptionStatusTests(TestCase):
+    def test_no_speech_and_failed_are_distinguishable(self):
+        from unittest.mock import patch
+        import tempfile
+        from django.contrib.auth import get_user_model
+        from messaging.models import Conversation, Message, Profile
+        from messaging.stt import _run_talkie_transcription
+
+        u1 = get_user_model().objects.create_user(username="+15550001111")
+        u2 = get_user_model().objects.create_user(username="+15550002222")
+        p1 = Profile.objects.create(user=u1, phone="+15550001111")
+        p2 = Profile.objects.create(user=u2, phone="+15550002222")
+        conv = Conversation.objects.create(user_a=p1, user_b=p2)
+        m_ns = Message.objects.create(conversation=conv, sender=p1, type="voice", media_object_key="k1", duration_ms=3000, transcript_status="pending")
+        m_err = Message.objects.create(conversation=conv, sender=p1, type="voice", media_object_key="k2", duration_ms=3000, transcript_status="pending")
+
+        with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as f1:
+            t1 = f1.name
+        with tempfile.NamedTemporaryFile(suffix=".m4a", delete=False) as f2:
+            t2 = f2.name
+
+        with patch("messaging.stt.transcribe_audio_file", return_value={
+            "transcript": "",
+            "language": "en",
+            "pipeline_ms": 550.0,
+            "audio_duration_ms": 3000,
+            "duration_before_vad_ms": 3000.0,
+            "duration_after_vad_ms": 0.0,
+            "rtf": 0.1833,
+            "model": "base",
+            "compute_type": "int8",
+            "vad_enabled": True,
+            "is_no_speech": True,
+        }):
+            _run_talkie_transcription(str(m_ns.id), t1, 3000)
+
+        m_ns.refresh_from_db()
+        self.assertEqual(m_ns.transcript_status, "no_speech")
+        self.assertEqual(m_ns.transcript, "")
+
+        with patch("messaging.stt.transcribe_audio_file", side_effect=RuntimeError("boom")):
+            _run_talkie_transcription(str(m_err.id), t2, 3000)
+
+        m_err.refresh_from_db()
+        self.assertEqual(m_err.transcript_status, "failed")

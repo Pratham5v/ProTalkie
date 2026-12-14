@@ -1,8 +1,7 @@
 """
-Stage 1 Baseline Speech-to-Text (STT) inference module.
-Uses unquantized float32 faster-whisper on CPU with no VAD pre-filtering,
-running asynchronously in a background daemon thread so Talkie upload & FCM
-delivery latency remain unaffected.
+Stage 3 (B2A) Speech-to-Text (STT) inference module.
+Supports configurable built-in Silero VAD (STT_VAD_FILTER) alongside
+INT8 faster-whisper on CPU, running asynchronously in a background daemon thread.
 """
 
 from __future__ import annotations
@@ -36,20 +35,30 @@ def get_whisper_model():
 
 def transcribe_audio_file(file_path: str | Path, duration_ms: int | None = None) -> dict[str, Any]:
     model = get_whisper_model()
+    vad_enabled = bool(settings.STT_VAD_FILTER)
     t0 = time.perf_counter()
-    segments, info = model.transcribe(str(file_path), vad_filter=False)
+    segments, info = model.transcribe(str(file_path), vad_filter=vad_enabled)
     text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
-    asr_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    rtf = round(asr_ms / float(duration_ms), 4) if duration_ms and duration_ms > 0 else None
+    pipeline_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    rtf = round(pipeline_ms / float(duration_ms), 4) if duration_ms and duration_ms > 0 else None
+
+    dur_before_vad_ms = round(float(getattr(info, "duration", 0.0)) * 1000.0, 2)
+    dur_after_vad_ms = round(float(getattr(info, "duration_after_vad", 0.0)) * 1000.0, 2)
+    is_no_speech = vad_enabled and dur_after_vad_ms == 0.0 and not text
+
     return {
         "transcript": text,
         "language": getattr(info, "language", None),
-        "asr_ms": asr_ms,
+        "asr_ms": pipeline_ms,
+        "pipeline_ms": pipeline_ms,
         "audio_duration_ms": duration_ms,
+        "duration_before_vad_ms": dur_before_vad_ms,
+        "duration_after_vad_ms": dur_after_vad_ms,
         "rtf": rtf,
         "model": settings.STT_MODEL_SIZE,
         "compute_type": settings.STT_COMPUTE_TYPE,
-        "vad_enabled": False,
+        "vad_enabled": vad_enabled,
+        "is_no_speech": is_no_speech,
     }
 
 
@@ -59,15 +68,18 @@ def _run_talkie_transcription(message_id: str, temp_path: str, duration_ms: int 
     close_old_connections()
     try:
         result = transcribe_audio_file(temp_path, duration_ms=duration_ms)
+        status = "no_speech" if result["is_no_speech"] else "completed"
         Message.objects.filter(pk=message_id).update(
             transcript=result["transcript"],
-            transcript_status="completed",
+            transcript_status=status,
             transcript_meta={
                 "model": result["model"],
                 "compute_type": result["compute_type"],
                 "vad_enabled": result["vad_enabled"],
-                "asr_ms": result["asr_ms"],
+                "pipeline_ms": result["pipeline_ms"],
                 "audio_duration_ms": result["audio_duration_ms"],
+                "duration_before_vad_ms": result["duration_before_vad_ms"],
+                "duration_after_vad_ms": result["duration_after_vad_ms"],
                 "rtf": result["rtf"],
                 "language": result["language"],
             },

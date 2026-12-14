@@ -34,6 +34,7 @@ ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost').split('
 # Application definition
 
 INSTALLED_APPS = [
+    'daphne',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -128,7 +129,7 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-INSTALLED_APPS += ['rest_framework', 'rest_framework.authtoken', 'messaging']
+INSTALLED_APPS += ['channels', 'rest_framework', 'rest_framework.authtoken', 'messaging']
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.TokenAuthentication'],
     'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
@@ -144,3 +145,14 @@ ENABLE_DEMO_LOGIN = os.getenv('ENABLE_DEMO_LOGIN', 'False').lower() == 'true'
 
 AWS_REGION = os.getenv('AWS_REGION', '')
 AWS_S3_BUCKET = os.getenv('AWS_S3_BUCKET', '')
+
+ASGI_APPLICATION = 'config.asgi.application'
+REDIS_URL = os.getenv('REDIS_URL', '')
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {'hosts': [REDIS_URL]},
+    } if REDIS_URL else {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    }
+}

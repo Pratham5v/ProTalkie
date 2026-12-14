@@ -43,6 +43,16 @@ class MessageReceipt(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["message", "user"], name="unique_message_receipt")]
 
+class MessageReaction(models.Model):
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(Profile, on_delete=models.CASCADE)
+    emoji = models.CharField(max_length=16)
+    created_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["message", "user"], name="unique_message_reaction")]
+
+
 class AndroidDevice(models.Model):
     user = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="android_devices")
     token = models.CharField(max_length=4096, unique=True)

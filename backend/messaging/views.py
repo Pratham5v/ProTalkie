@@ -3,13 +3,16 @@ import re
 import logging
 import threading
 import uuid
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import serializers, status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
@@ -18,7 +21,7 @@ from rest_framework.response import Response
 from twilio.base.exceptions import TwilioRestException
 from twilio.rest import Client
 
-from .models import AndroidDevice, Conversation, Friendship, Message, MessageReceipt, Profile
+from .models import AndroidDevice, Conversation, Friendship, Message, MessageReaction, MessageReceipt, Profile
 from .fcm import send_chat_message, send_friend_request, send_test_notification, send_talkie
 from .s3 import get_s3_client
 
@@ -101,6 +104,21 @@ def profile(request):
     return Response(profile_data(me))
 
 
+
+def _emit_user_event(profile_id, payload):
+    if not profile_id:
+        return
+    try:
+        layer = get_channel_layer()
+        if layer is None:
+            return
+        async_to_sync(layer.group_send)(
+            f"user_{profile_id}",
+            {"type": "user.event", "payload": payload},
+        )
+    except Exception:
+        logger.warning("Unable to emit websocket event", exc_info=False)
+
 def _push_chat_message(recipient, sender, conversation, message):
     tokens = list(AndroidDevice.objects.filter(user=recipient).values_list("token", flat=True))
     if not tokens:
@@ -152,6 +170,18 @@ def _resolve_reply_to(conversation, reply_to_id):
         return None
     return Message.objects.filter(id=reply_to_id, conversation=conversation).first()
 
+def _reactions_data(message, viewer):
+    grouped = {}
+    for r in message.reactions.all():
+        entry = grouped.get(r.emoji)
+        if not entry:
+            entry = {"emoji": r.emoji, "count": 0, "me": False}
+            grouped[r.emoji] = entry
+        entry["count"] += 1
+        if r.user_id == viewer.id:
+            entry["me"] = True
+    return list(grouped.values())
+
 def message_data(message, viewer):
     receipts = list(message.receipts.all())
     if message.sender_id == viewer.id:
@@ -178,6 +208,7 @@ def message_data(message, viewer):
             "text_body": message.reply_to.text_body,
             "duration_ms": message.reply_to.duration_ms,
         } if message.reply_to_id and message.reply_to else None,
+        "reactions": _reactions_data(message, viewer),
         "sent_at": message.sent_at.isoformat(),
         "received_at": receipt.received_at.isoformat() if receipt and receipt.received_at else None,
         "read_at": receipt.read_at.isoformat() if receipt and receipt.read_at else None,
@@ -193,6 +224,16 @@ def conversations(request):
         for first, second in accepted_pairs:
             pair_filter |= Q(user_a_id=first, user_b_id=second)
         latest = Message.objects.filter(conversation_id=OuterRef("pk")).order_by("-sent_at", "-id")
+        unread_sq = (
+            MessageReceipt.objects.filter(
+                message__conversation_id=OuterRef("pk"),
+                user=me,
+                read_at__isnull=True,
+            )
+            .values("message__conversation_id")
+            .annotate(cnt=Count("id"))
+            .values("cnt")[:1]
+        )
         items = (Conversation.objects.filter(pair_filter)
                  .select_related("user_a","user_b")
                  .annotate(
@@ -200,12 +241,14 @@ def conversations(request):
                      latest_text=Subquery(latest.values("text_body")[:1]),
                      latest_sent_at=Subquery(latest.values("sent_at")[:1]),
                      latest_sender=Subquery(latest.values("sender_id")[:1]),
+                     unread_count=Coalesce(Subquery(unread_sq, output_field=IntegerField()), 0),
                  )
                  .annotate(activity_at=Coalesce("latest_sent_at", "created_at"))
                  .order_by("-activity_at", "-id"))
         return Response([{
             "id":str(c.id),
             "contact":profile_data(c.user_b if c.user_a_id == me.id else c.user_a),
+            "unread_count": int(c.unread_count or 0),
             "last_message": {
                 "type":c.latest_type,
                 "text_body":c.latest_text if c.latest_type == "text" else "",
@@ -229,15 +272,21 @@ def messages(request, conversation_id):
     c = member_conversation(request,conversation_id)
     me = profile_for(request)
     if request.method == "GET":
-        qs = c.messages.select_related("sender", "reply_to").prefetch_related("receipts")
+        qs = c.messages.select_related("sender", "reply_to").prefetch_related("receipts", "reactions")
         since = request.query_params.get("since")
+        before = request.query_params.get("before")
         if since:
             items = list(qs.filter(sent_at__gt=since).order_by("sent_at", "id"))
         else:
+            if before:
+                parsed_before = parse_datetime(before.replace(" ", "+") if "T" in before else before)
+                if not parsed_before:
+                    return Response({"detail": "Invalid before timestamp."}, status=400)
+                qs = qs.filter(sent_at__lt=parsed_before)
             try:
-                limit = min(200, max(1, int(request.query_params.get("limit", 80))))
+                limit = min(200, max(1, int(request.query_params.get("limit", 50))))
             except ValueError:
-                limit = 80
+                limit = 50
             items = list(qs.order_by("-sent_at", "-id")[:limit])
             items.reverse()
         return Response([message_data(m, me) for m in items])
@@ -249,6 +298,7 @@ def messages(request, conversation_id):
         m = Message.objects.create(conversation=c,sender=me,type="text",text_body=data.validated_data["text"],reply_to=reply_to)
         MessageReceipt.objects.create(message=m,user=recipient)
     _push_chat_message(recipient, me, c, m)
+    _emit_user_event(recipient.id, {"type": "message.created", "message": message_data(m, recipient)})
     return Response(message_data(m,me),status=201)
 
 @api_view(["POST"])
@@ -259,6 +309,13 @@ def mark_read(request, conversation_id, message_id):
     if not receipt.received_at: receipt.received_at=now
     if not receipt.read_at: receipt.read_at=now
     receipt.save(update_fields=["received_at","read_at"])
+    _emit_user_event(receipt.message.sender_id, {
+        "type": "receipt.updated",
+        "conversation_id": str(c.id),
+        "message_id": str(receipt.message_id),
+        "received_at": receipt.received_at.isoformat() if receipt.received_at else None,
+        "read_at": receipt.read_at.isoformat() if receipt.read_at else None,
+    })
     return Response({"status":"read"})
 
 
@@ -378,6 +435,7 @@ def friend_requests(request):
         should_notify = True
     if should_notify:
         _notify_request(other, me)
+        _emit_user_event(other.id, {"type": "friend_request.updated"})
     return Response({"status":"outgoing", "id":str(friendship.id)}, status=201)
 
 @api_view(["POST"])
@@ -392,6 +450,7 @@ def respond_friend_request(request, friendship_id):
             return Response({"detail":"This request cannot be answered."}, status=400)
         item.status = "accepted" if action == "accept" else "rejected"
         item.save(update_fields=["status","updated_at"])
+    _emit_user_event(item.requested_by_id, {"type": "friend_request.updated", "status": item.status})
     return Response({"status":item.status})
 
 
@@ -435,6 +494,7 @@ def send_talkie_message(request, conversation_id):
                 except Exception:
                     logger.warning("Unable to send Talkie notification", exc_info=False)
         threading.Thread(target=_push_talkie, daemon=True).start()
+    _emit_user_event(recipient.id, {"type": "message.created", "message": message_data(message, recipient)})
     return Response(message_data(message, me), status=201)
 
 @api_view(["GET"])
@@ -481,22 +541,77 @@ def pending_talkies(request):
 @api_view(["POST"])
 def mark_talkie_played(request, conversation_id, message_id):
     c = member_conversation(request, conversation_id)
-    receipt = get_object_or_404(MessageReceipt, message_id=message_id, message__conversation=c, message__type="voice", user=profile_for(request))
+    receipt = get_object_or_404(
+        MessageReceipt.objects.select_related("message"),
+        message_id=message_id,
+        message__conversation=c,
+        message__type="voice",
+        user=profile_for(request),
+    )
     if receipt.auto_played_at is None:
         receipt.auto_played_at = timezone.now()
         receipt.save(update_fields=["auto_played_at"])
+        _emit_user_event(receipt.message.sender_id, {
+            "type": "receipt.updated",
+            "conversation_id": str(c.id),
+            "message_id": str(receipt.message_id),
+            "auto_played_at": receipt.auto_played_at.isoformat(),
+        })
     return Response({"status":"played"})
 
 class MediaInput(serializers.Serializer):
     type = serializers.ChoiceField(choices=["image", "video", "document"])
+    key = serializers.CharField(max_length=512, required=False, allow_blank=True, default="")
     text_body = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
     duration_ms = serializers.IntegerField(min_value=1, max_value=600000, required=False, allow_null=True)
     reply_to_id = serializers.UUIDField(required=False, allow_null=True)
+
+class PresignMediaInput(serializers.Serializer):
+    type = serializers.ChoiceField(choices=["image", "video", "document"])
+    filename = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    content_type = serializers.CharField(max_length=120, required=False, allow_blank=True, default="application/octet-stream")
+    size_bytes = serializers.IntegerField(min_value=1, max_value=50 * 1024 * 1024, required=False, allow_null=True)
 
 ALLOWED_MEDIA_TYPES = {
     "image": ("image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif", "application/octet-stream"),
     "video": ("video/mp4", "video/quicktime", "video/3gpp", "video/webm", "application/octet-stream"),
 }
+
+def _validated_media_ext(filename, media_type):
+    _, ext = os.path.splitext(filename or "")
+    ext = re.sub(r"[^a-zA-Z0-9.]", "", ext)[:10]
+    if not ext:
+        ext = ".jpg" if media_type == "image" else ".mp4" if media_type == "video" else ".bin"
+    return ext
+
+@api_view(["POST"])
+def presign_media_upload(request, conversation_id):
+    c = member_conversation(request, conversation_id)
+    data = PresignMediaInput(data=request.data)
+    data.is_valid(raise_exception=True)
+    media_type = data.validated_data["type"]
+    max_bytes = 50 * 1024 * 1024 if media_type == "video" else 15 * 1024 * 1024
+    size_bytes = data.validated_data.get("size_bytes")
+    if size_bytes is not None and size_bytes > max_bytes:
+        limit_mb = 50 if media_type == "video" else 15
+        return Response({"detail": f"Provide a file up to {limit_mb} MB."}, status=400)
+    content_type = (data.validated_data.get("content_type") or "application/octet-stream").lower()
+    if media_type in ALLOWED_MEDIA_TYPES and content_type not in ALLOWED_MEDIA_TYPES[media_type]:
+        return Response({"detail": f"Unsupported {media_type} format."}, status=400)
+    if media_type == "document" and not content_type.startswith(("application/", "text/", "audio/", "image/", "video/")):
+        return Response({"detail": "Unsupported file format."}, status=400)
+    ext = _validated_media_ext(data.validated_data.get("filename"), media_type)
+    key = f"media/{c.id}/{uuid.uuid4()}{ext}"
+    try:
+        upload_url = get_s3_client().generate_presigned_url(
+            "put_object",
+            Params={"Bucket": settings.AWS_S3_BUCKET, "Key": key, "ContentType": content_type},
+            ExpiresIn=900,
+        )
+    except Exception:
+        logger.warning("Unable to presign media upload URL", exc_info=False)
+        return Response({"detail": "Unable to prepare media upload."}, status=502)
+    return Response({"upload_url": upload_url, "key": key, "content_type": content_type})
 
 @api_view(["POST"])
 def send_media_message(request, conversation_id):
@@ -505,36 +620,41 @@ def send_media_message(request, conversation_id):
     data = MediaInput(data=request.data)
     data.is_valid(raise_exception=True)
     media_type = data.validated_data["type"]
-    upload = request.FILES.get("file")
-    max_bytes = 50 * 1024 * 1024 if media_type == "video" else 15 * 1024 * 1024
-    if not upload or upload.size <= 0 or upload.size > max_bytes:
-        limit_mb = 50 if media_type == "video" else 15
-        return Response({"detail": f"Provide a file up to {limit_mb} MB."}, status=400)
-    content_type = (upload.content_type or "application/octet-stream").lower()
-    if media_type in ALLOWED_MEDIA_TYPES and content_type not in ALLOWED_MEDIA_TYPES[media_type]:
-        return Response({"detail": f"Unsupported {media_type} format."}, status=400)
-    if media_type == "document" and not (
-        content_type.startswith(("application/", "text/", "audio/", "image/", "video/"))
-    ):
-        return Response({"detail": "Unsupported file format."}, status=400)
-    _, ext = os.path.splitext(upload.name or "")
-    ext = re.sub(r"[^a-zA-Z0-9.]", "", ext)[:10]
-    if not ext:
-        ext = ".jpg" if media_type == "image" else ".mp4" if media_type == "video" else ".bin"
-    key = f"media/{c.id}/{uuid.uuid4()}{ext}"
-    try:
-        get_s3_client().upload_fileobj(
-            upload,
-            settings.AWS_S3_BUCKET,
-            key,
-            ExtraArgs={"ContentType": content_type},
-        )
-    except Exception:
-        logger.warning("Unable to upload media to storage", exc_info=False)
-        return Response({"detail": "Unable to upload this file."}, status=502)
+    provided_key = (data.validated_data.get("key") or "").strip()
     text_body = (data.validated_data.get("text_body") or "").strip()
-    if not text_body and media_type == "document" and upload.name:
-        text_body = os.path.basename(upload.name)[:200]
+
+    if provided_key:
+        expected_prefix = f"media/{c.id}/"
+        if not provided_key.startswith(expected_prefix) or ".." in provided_key:
+            return Response({"detail": "Invalid media key."}, status=400)
+        key = provided_key
+    else:
+        upload = request.FILES.get("file")
+        max_bytes = 50 * 1024 * 1024 if media_type == "video" else 15 * 1024 * 1024
+        if not upload or upload.size <= 0 or upload.size > max_bytes:
+            limit_mb = 50 if media_type == "video" else 15
+            return Response({"detail": f"Provide a file up to {limit_mb} MB."}, status=400)
+        content_type = (upload.content_type or "application/octet-stream").lower()
+        if media_type in ALLOWED_MEDIA_TYPES and content_type not in ALLOWED_MEDIA_TYPES[media_type]:
+            return Response({"detail": f"Unsupported {media_type} format."}, status=400)
+        if media_type == "document" and not (
+            content_type.startswith(("application/", "text/", "audio/", "image/", "video/"))
+        ):
+            return Response({"detail": "Unsupported file format."}, status=400)
+        ext = _validated_media_ext(upload.name, media_type)
+        key = f"media/{c.id}/{uuid.uuid4()}{ext}"
+        try:
+            get_s3_client().upload_fileobj(
+                upload,
+                settings.AWS_S3_BUCKET,
+                key,
+                ExtraArgs={"ContentType": content_type},
+            )
+        except Exception:
+            logger.warning("Unable to upload media to storage", exc_info=False)
+            return Response({"detail": "Unable to upload this file."}, status=502)
+        if not text_body and media_type == "document" and upload.name:
+            text_body = os.path.basename(upload.name)[:200]
     recipient = c.user_b if c.user_a_id == me.id else c.user_a
     with transaction.atomic():
         reply_to = _resolve_reply_to(c, data.validated_data.get("reply_to_id"))
@@ -549,6 +669,7 @@ def send_media_message(request, conversation_id):
         )
         MessageReceipt.objects.create(message=message, user=recipient)
     _push_chat_message(recipient, me, c, message)
+    _emit_user_event(recipient.id, {"type": "message.created", "message": message_data(message, recipient)})
     return Response(message_data(message, me), status=201)
 
 @api_view(["GET"])
@@ -564,3 +685,31 @@ def media_url(request, conversation_id, message_id):
     if not url:
         return Response({"detail": "Unable to access this media."}, status=502)
     return Response({"url": url, "type": message.type, "duration_ms": message.duration_ms})
+
+@api_view(["POST"])
+def react_to_message(request, conversation_id, message_id):
+    c = member_conversation(request, conversation_id)
+    me = profile_for(request)
+    message = get_object_or_404(Message.objects.prefetch_related("reactions"), id=message_id, conversation=c)
+    emoji = str(request.data.get("emoji") or "").strip()[:16]
+    if not emoji:
+        MessageReaction.objects.filter(message=message, user=me).delete()
+    else:
+        existing = MessageReaction.objects.filter(message=message, user=me).first()
+        if existing and existing.emoji == emoji:
+            existing.delete()
+        elif existing:
+            existing.emoji = emoji
+            existing.save(update_fields=["emoji", "created_at"])
+        else:
+            MessageReaction.objects.create(message=message, user=me, emoji=emoji)
+    message = Message.objects.prefetch_related("reactions").get(pk=message.pk)
+    other = c.user_b if c.user_a_id == me.id else c.user_a
+    _emit_user_event(other.id, {
+        "type": "message.reacted",
+        "conversation_id": str(c.id),
+        "message_id": str(message.id),
+        "reactions": _reactions_data(message, other),
+    })
+    return Response({"message_id": str(message.id), "reactions": _reactions_data(message, me)})
+

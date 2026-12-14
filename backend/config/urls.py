@@ -22,6 +22,8 @@ urlpatterns = [
     path("api/conversations/", views.conversations),
     path("api/conversations/<uuid:conversation_id>/messages/", views.messages),
     path("api/conversations/<uuid:conversation_id>/messages/<uuid:message_id>/read/", views.mark_read),
+    path("api/conversations/<uuid:conversation_id>/messages/<uuid:message_id>/react/", views.react_to_message),
+    path("api/conversations/<uuid:conversation_id>/media/presign/", views.presign_media_upload),
     path("api/conversations/<uuid:conversation_id>/media/", views.send_media_message),
     path("api/conversations/<uuid:conversation_id>/media/<uuid:message_id>/", views.media_url),
 ]

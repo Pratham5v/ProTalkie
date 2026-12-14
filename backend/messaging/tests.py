@@ -1,3 +1,4 @@
+from django.test import TransactionTestCase
 from types import SimpleNamespace
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
@@ -342,4 +343,137 @@ class FlowTests(TestCase):
         res_img = self.client.post("/api/conversations/" + cid + "/media/", {"file": photo, "type": "image"}, format="multipart")
         self.assertEqual(res_img.status_code, 201)
         self.assertEqual(push.call_args.args[2], "Sent a photo")
+
+
+class WebSocketTests(TransactionTestCase):
+    def test_ws_auth_message_receipt_and_live_activity(self):
+        from asgiref.sync import async_to_sync
+        from channels.testing import WebsocketCommunicator
+        from rest_framework.authtoken.models import Token
+        from rest_framework.test import APIClient
+        from config.asgi import application
+
+        User = get_user_model()
+        u1 = User.objects.create_user(username="+15555550701")
+        u2 = User.objects.create_user(username="+15555550702")
+        p1 = Profile.objects.create(user=u1, phone=u1.username, name="Alice")
+        p2 = Profile.objects.create(user=u2, phone=u2.username, name="Bob")
+        first, second = sorted((p1, p2), key=lambda x: x.id.int)
+        Friendship.objects.create(user_a=first, user_b=second, requested_by=p1, status="accepted")
+        from .models import Conversation
+        c = Conversation.objects.create(user_a=first, user_b=second)
+        t1 = Token.objects.create(user=u1)
+        t2 = Token.objects.create(user=u2)
+
+        async def _run():
+            bad = WebsocketCommunicator(application, "/ws/events/?token=invalid")
+            connected, _ = await bad.connect()
+            self.assertFalse(connected)
+
+            comm1 = WebsocketCommunicator(application, f"/ws/events/?token={t1.key}")
+            comm2 = WebsocketCommunicator(application, f"/ws/events/?token={t2.key}")
+            ok1, _ = await comm1.connect()
+            ok2, _ = await comm2.connect()
+            self.assertTrue(ok1)
+            self.assertTrue(ok2)
+
+            await comm1.send_json_to({"type": "typing.start", "conversation_id": str(c.id)})
+            ev = await comm2.receive_json_from()
+            self.assertEqual(ev["type"], "live.activity")
+            self.assertEqual(ev["event"], "typing.start")
+            self.assertEqual(ev["conversation_id"], str(c.id))
+
+            await comm1.disconnect()
+            await comm2.disconnect()
+
+        async_to_sync(_run)()
+
+        client = APIClient()
+        client.force_authenticate(user=u1)
+
+        async def _run_rest_events():
+            comm1 = WebsocketCommunicator(application, f"/ws/events/?token={t1.key}")
+            comm2 = WebsocketCommunicator(application, f"/ws/events/?token={t2.key}")
+            await comm1.connect()
+            await comm2.connect()
+
+            from asgiref.sync import sync_to_async
+            res = await sync_to_async(client.post)(f"/api/conversations/{c.id}/messages/", {"text": "WS hello"}, format="json")
+            self.assertEqual(res.status_code, 201)
+            mid = res.data["id"]
+
+            msg_ev = await comm2.receive_json_from()
+            self.assertEqual(msg_ev["type"], "message.created")
+            self.assertEqual(msg_ev["message"]["id"], mid)
+            self.assertEqual(msg_ev["message"]["text_body"], "WS hello")
+
+            client2 = APIClient()
+            client2.force_authenticate(user=u2)
+            read_res = await sync_to_async(client2.post)(f"/api/conversations/{c.id}/messages/{mid}/read/")
+            self.assertEqual(read_res.status_code, 200)
+
+            rcpt_ev = await comm1.receive_json_from()
+            self.assertEqual(rcpt_ev["type"], "receipt.updated")
+            self.assertEqual(rcpt_ev["message_id"], mid)
+            self.assertIsNotNone(rcpt_ev["read_at"])
+
+            await comm1.disconnect()
+            await comm2.disconnect()
+
+        async_to_sync(_run_rest_events)()
+
+    @patch("messaging.views.get_s3_client")
+    def test_unread_count_pagination_reactions_and_presign(self, s3):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        User = get_user_model()
+        u1 = User.objects.create_user(username="+15555550701")
+        u2 = User.objects.create_user(username="+15555550702")
+        p1 = Profile.objects.create(user=u1, phone=u1.username, name="One")
+        p2 = Profile.objects.create(user=u2, phone=u2.username, name="Two")
+        first, second = sorted((p1, p2), key=lambda x: x.id.int)
+        Friendship.objects.create(user_a=first, user_b=second, requested_by=p1, status="accepted")
+
+        client.force_authenticate(user=u1)
+        cid = client.post("/api/conversations/", {"phone": p2.phone}, format="json").data["id"]
+        m1 = client.post("/api/conversations/" + cid + "/messages/", {"text": "First"}, format="json").data
+        m2 = client.post("/api/conversations/" + cid + "/messages/", {"text": "Second"}, format="json").data
+
+        client.force_authenticate(user=u2)
+        convos = client.get("/api/conversations/").data
+        self.assertEqual(convos[0]["unread_count"], 2)
+
+        # Pagination with before + limit
+        page = client.get("/api/conversations/" + cid + "/messages/?limit=1").data
+        self.assertEqual([m["id"] for m in page], [m2["id"]])
+        older = client.get("/api/conversations/" + cid + "/messages/?limit=5&before=" + page[0]["sent_at"]).data
+        self.assertEqual([m["id"] for m in older], [m1["id"]])
+
+        # React & toggle off
+        r1 = client.post("/api/conversations/" + cid + "/messages/" + m1["id"] + "/react/", {"emoji": "❤️"}, format="json")
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1.data["reactions"], [{"emoji": "❤️", "count": 1, "me": True}])
+        r2 = client.post("/api/conversations/" + cid + "/messages/" + m1["id"] + "/react/", {"emoji": "❤️"}, format="json")
+        self.assertEqual(r2.data["reactions"], [])
+
+        # Mark one read and check unread_count drops
+        client.post("/api/conversations/" + cid + "/messages/" + m1["id"] + "/read/")
+        self.assertEqual(client.get("/api/conversations/").data[0]["unread_count"], 1)
+
+        # Direct S3 presign + finalize
+        s3.return_value.generate_presigned_url.return_value = "https://test.invalid/put-signed"
+        presign = client.post(
+            "/api/conversations/" + cid + "/media/presign/",
+            {"type": "video", "filename": "clip.mp4", "content_type": "video/mp4", "size_bytes": 1024},
+            format="json",
+        )
+        self.assertEqual(presign.status_code, 200)
+        self.assertEqual(presign.data["upload_url"], "https://test.invalid/put-signed")
+        created = client.post(
+            "/api/conversations/" + cid + "/media/",
+            {"type": "video", "key": presign.data["key"], "duration_ms": 4000},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["type"], "video")
 

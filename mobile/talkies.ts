@@ -5,7 +5,37 @@ import * as TaskManager from 'expo-task-manager';
 const API = (process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:8000').replace(/\/$/, '');
 export const SESSION_KEY = 'walkie_session';
 export const RECEIVE_KEY = 'talkie_receive_enabled';
+export const CHIRP_KEY = 'talkie_chirp_enabled';
 export const TALKIE_TASK = 'walkie-talkie-background-notification';
+
+const CHIRP_IN = require('./assets/chirp-in.wav');
+const CHIRP_OUT = require('./assets/chirp-out.wav');
+
+async function playChirp(kind: 'in' | 'out') {
+  try {
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'duckOthers' });
+    const player = createAudioPlayer(kind === 'in' ? CHIRP_IN : CHIRP_OUT, { updateInterval: 50 });
+    try {
+      await new Promise<void>(resolve => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timeout);
+          sub.remove();
+          resolve();
+        };
+        const sub = player.addListener('playbackStatusUpdate', status => {
+          if (status.didJustFinish) finish();
+        });
+        const timeout = setTimeout(finish, 450);
+        try { player.play(); } catch { finish(); }
+      });
+    } finally {
+      player.remove();
+    }
+  } catch {}
+}
 
 type Pending = { id:string; conversation_id:string; url?:string; duration_ms?:number | null };
 type TalkiePushData = { type?:string; message_id?:string; conversation_id?:string; url?:string; duration_ms?:string | number };
@@ -43,7 +73,7 @@ type PlayOptions = {
 };
 
 async function playUrl(url:string, durationMs:number, options?: PlayOptions) {
-  await setAudioModeAsync({allowsRecording:false, playsInSilentMode:true, shouldPlayInBackground:true, interruptionMode:'doNotMix'});
+  await setAudioModeAsync({allowsRecording:false, playsInSilentMode:true, shouldPlayInBackground:true, interruptionMode:'duckOthers'});
   const player = createAudioPlayer(url, {updateInterval:120});
   try {
     await new Promise<void>((resolve,reject) => {
@@ -106,7 +136,12 @@ export async function handleTalkiePush(data?: TalkiePushData | Record<string, un
   rememberHandled(messageId);
   const enabled = (await SecureStore.getItemAsync(RECEIVE_KEY)) !== 'false';
   if (enabled) {
-    await inPlaybackQueue(() => playUrl(url, durationMs));
+    const chirp = (await SecureStore.getItemAsync(CHIRP_KEY)) !== 'false';
+    await inPlaybackQueue(async () => {
+      if (chirp) await playChirp('in');
+      await playUrl(url, durationMs);
+      if (chirp) await playChirp('out');
+    });
   }
   api('/api/conversations/' + conversationId + '/talkies/' + messageId + '/played/', token, 'POST').catch(() => {});
 }
@@ -128,11 +163,14 @@ export function processPendingTalkies(): Promise<void> {
         rememberHandled(item.id);
         const enabled = (await SecureStore.getItemAsync(RECEIVE_KEY)) !== 'false';
         if (enabled) {
+          const chirp = (await SecureStore.getItemAsync(CHIRP_KEY)) !== 'false';
+          if (chirp) await inPlaybackQueue(() => playChirp('in'));
           if (item.url) {
             await inPlaybackQueue(() => playUrl(item.url!, item.duration_ms || 3000));
           } else {
             await playTalkie(item.conversation_id, item.id, token);
           }
+          if (chirp) await inPlaybackQueue(() => playChirp('out'));
         }
         api('/api/conversations/' + item.conversation_id + '/talkies/' + item.id + '/played/', token, 'POST').catch(() => {});
       }

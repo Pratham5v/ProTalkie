@@ -166,25 +166,33 @@ export function ProfileScreen({
   profileName,
   profileReturn,
   receiving,
+  chirpEnabled,
   busy,
   onChangeName,
   onBack,
   onSave,
   onToggleReceiving,
+  onToggleChirp,
   onSendTestNotification,
   onSignOut,
+  relayEnabled,
+  onToggleRelay,
 }: {
   me: Contact | null;
   profileName: string;
-  profileReturn: 'chats' | null;
+  profileReturn: 'chats' | 'friends' | null;
   receiving: boolean;
+  chirpEnabled: boolean;
   busy: boolean;
   onChangeName: (value: string) => void;
   onBack: () => void;
   onSave: () => void;
   onToggleReceiving: () => void;
+  onToggleChirp: () => void;
   onSendTestNotification: () => void;
   onSignOut: () => void;
+  relayEnabled: boolean;
+  onToggleRelay: (value: boolean) => void;
 }) {
   return (
     <>
@@ -238,6 +246,17 @@ export function ProfileScreen({
           {profileReturn && (
             <View style={styles.settingsCard}>
               <Text style={styles.settingsCardTitle}>WALKIE-TALKIE & ACCOUNT</Text>
+              <View style={styles.settingsRow}>
+                <View style={[styles.settingsRowLeft, styles.flex]}>
+                  <View style={styles.settingsIcon}><Ionicons name="color-palette-outline" size={17} color="#262626" /></View>
+                  <View style={styles.flex}>
+                    <Text style={styles.settingsRowLabel}>Relay interface</Text>
+                    <Text style={styles.settingsRowSub}>{relayEnabled ? 'Radio, Chats and People' : 'Classic interface active'}</Text>
+                  </View>
+                </View>
+                <Switch accessibilityLabel="Relay interface" value={relayEnabled} onValueChange={onToggleRelay}
+                  trackColor={{ false: '#d4d0c8', true: '#ffda39' }} thumbColor="#ffffff" />
+              </View>
               <Pressable onPress={onToggleReceiving} style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>
                 <View style={styles.settingsRowLeft}>
                   <View style={[styles.settingsIcon, receiving && styles.settingsIconLive]}>
@@ -251,6 +270,23 @@ export function ProfileScreen({
                 <Switch
                   value={receiving}
                   onValueChange={onToggleReceiving}
+                  trackColor={{ false: '#d4d0c8', true: '#2fb344' }}
+                  thumbColor="#ffffff"
+                />
+              </Pressable>
+              <Pressable onPress={onToggleChirp} style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>
+                <View style={styles.settingsRowLeft}>
+                  <View style={[styles.settingsIcon, chirpEnabled && styles.settingsIconLive]}>
+                    <Ionicons name="pulse" size={17} color={chirpEnabled ? '#16a34a' : '#7a746c'} />
+                  </View>
+                  <View>
+                    <Text style={styles.settingsRowLabel}>Radio chirp</Text>
+                    <Text style={styles.settingsRowSub}>{chirpEnabled ? 'Plays squelch tone before & after Talkies' : 'Silent transitions'}</Text>
+                  </View>
+                </View>
+                <Switch
+                  value={chirpEnabled}
+                  onValueChange={onToggleChirp}
                   trackColor={{ false: '#d4d0c8', true: '#2fb344' }}
                   thumbColor="#ffffff"
                 />

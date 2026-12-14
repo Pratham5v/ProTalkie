@@ -8,7 +8,8 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
-import { SESSION_KEY, RECEIVE_KEY, TALKIE_TASK, handleTalkiePush, playRemoteAudio, playTalkie, processPendingTalkies } from './talkies';
+import { CHIRP_KEY, SESSION_KEY, RECEIVE_KEY, TALKIE_TASK, handleTalkiePush, playRemoteAudio, playTalkie, processPendingTalkies } from './talkies';
+import { clearCachedConversations, loadCachedConversations, loadCachedMessages, saveCachedConversations, saveCachedMessages } from './src/cache';
 import { API, CONTACT_NAMES_KEY, Contact, Conversation, COUNTRIES, FriendRequest, INVITE_URL, Message, Person, Relationship, Screen, VOICE_RECORDING_PRESET, WS_URL } from './src/types';
 import { formatChatTime, isAudioFileName, normalizePhone } from './src/utils';
 import { styles } from './src/styles';
@@ -18,6 +19,9 @@ import { OtpScreen, PhoneScreen, ProfileScreen } from './src/screens/AuthScreens
 import { ChatsScreen } from './src/screens/ChatsScreen';
 import { FriendsScreen, RequestsScreen } from './src/screens/FriendsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
+import { relay, RelayChats, RelayNav, RelayPeople, RelayRadio, RelayTab } from './src/screens/RelayScreens';
+
+const RELAY_INTERFACE_KEY = 'relay-interface-enabled';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -27,13 +31,17 @@ Notifications.setNotificationHandler({
 
 function AppContent() {
   const [screen, setScreen] = useState<Screen>('welcome');
+  const [relayEnabled, setRelayEnabled] = useState(false);
+  const [relayTab, setRelayTab] = useState<RelayTab>('radio');
+  const [radioChoice, setRadioChoice] = useState<Conversation | null>(null);
+  const [radioReplay, setRadioReplay] = useState<{ conversationId: string; message: Message | null } | null>(null);
   const [country, setCountry] = useState(COUNTRIES[0]);
   const [countryPicker, setCountryPicker] = useState(false);
   const [isDemo, setIsDemo] = useState(false);
   const [number, setNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [profileName, setProfileName] = useState('');
-  const [profileReturn, setProfileReturn] = useState<'chats' | null>(null);
+  const [profileReturn, setProfileReturn] = useState<'chats' | 'friends' | null>(null);
   const [countdown, setCountdown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -60,6 +68,7 @@ function AppContent() {
   const [deviceToken, setDeviceToken] = useState('');
   const [homeTarget, setHomeTarget] = useState<Conversation | null>(null);
   const [receiving, setReceiving] = useState(true);
+  const [chirpEnabled, setChirpEnabled] = useState(true);
   const [talkieBusy, setTalkieBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -74,7 +83,7 @@ function AppContent() {
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [playProgress, setPlayProgress] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
-  const recorder = useAudioRecorder(VOICE_RECORDING_PRESET);
+  const recorder = useAudioRecorder(relayEnabled ? { ...VOICE_RECORDING_PRESET, isMeteringEnabled: true } : VOICE_RECORDING_PRESET);
   const held = useRef(false);
   const startPromise = useRef<Promise<boolean> | null>(null);
   const talkTarget = useRef<Conversation | null>(null);
@@ -100,6 +109,20 @@ function AppContent() {
   meIdRef.current = me?.id || '';
   const phone = normalizePhone(number, country.code);
   const otpLength = isDemo ? 4 : 6;
+
+  useEffect(() => {
+    let active = true;
+    SecureStore.getItemAsync(RELAY_INTERFACE_KEY).then(value => {
+      if (active) setRelayEnabled(value === '1');
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function updateRelayInterface(value: boolean) {
+    await SecureStore.setItemAsync(RELAY_INTERFACE_KEY, value ? '1' : '0');
+    setRelayTab(value ? 'radio' : 'chats');
+    setRelayEnabled(value);
+  }
 
   async function request(path: string, method = 'GET', body?: object) {
     let response: Response;
@@ -161,7 +184,7 @@ function AppContent() {
     Keyboard.dismiss();
     setMe(updated);
     setProfileReturn(null);
-    setScreen('chats');
+    setScreen(profileReturn || 'chats');
   }
 
   function confirmSignOut() {
@@ -184,9 +207,13 @@ function AppContent() {
   function signOut() {
     if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
     setLiveActivity({});
+    setRadioChoice(null);
+    setRadioReplay(null);
+    setRelayTab('radio');
     setToken(''); setMe(null); setIsDemo(false); setPeople([]); setSynced(false); setConversations([]); setIncoming([]); setOutgoing([]);
     if (deviceToken) request('/api/notifications/android-device/', 'DELETE', { token: deviceToken }).catch(() => {});
     SecureStore.deleteItemAsync(SESSION_KEY).catch(() => {});
+    clearCachedConversations().catch(() => {});
     setDeviceToken(''); setHomeTarget(null); dockDismissedRef.current = false; setSelected(null); setMessages([]); setOtp(''); setCountdown(0); setScreen('welcome');
   }
 
@@ -224,7 +251,7 @@ function AppContent() {
         if (!permission.granted) throw new Error('Allow microphone access to record a Talkie.');
       }
       if (!held.current && !isLockedRef.current) return false;
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: 'duckOthers' });
       await recorder.prepareToRecordAsync();
       if (!held.current && !isLockedRef.current) { try { await recorder.stop(); } catch {} return false; }
       recorder.record();
@@ -314,6 +341,12 @@ function AppContent() {
     if (next) await processPendingTalkies().catch(() => {});
     await SecureStore.setItemAsync(RECEIVE_KEY, next ? 'true' : 'false');
     setReceiving(next);
+  }
+
+  async function toggleChirp() {
+    const next = !chirpEnabled;
+    await SecureStore.setItemAsync(CHIRP_KEY, next ? 'true' : 'false');
+    setChirpEnabled(next);
   }
 
   const handlePlayTalkie = useCallback(async (conversationId: string, messageId: string) => {
@@ -452,14 +485,21 @@ function AppContent() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [saved, enabled, cachedNames] = await Promise.all([
+      const [saved, enabled, chirp, cachedNames, cachedConvos] = await Promise.all([
         SecureStore.getItemAsync(SESSION_KEY),
         SecureStore.getItemAsync(RECEIVE_KEY),
+        SecureStore.getItemAsync(CHIRP_KEY),
         SecureStore.getItemAsync(CONTACT_NAMES_KEY),
+        loadCachedConversations(),
       ]);
       if (!active) return;
       setReceiving(enabled !== 'false');
+      setChirpEnabled(chirp !== 'false');
       if (cachedNames) { try { setContactNames(JSON.parse(cachedNames)); } catch {} }
+      if (cachedConvos.length > 0) {
+        setConversations(cachedConvos);
+        if (!dockDismissedRef.current) setHomeTarget(current => current || cachedConvos[0]);
+      }
       if (saved) {
         try {
           const session = JSON.parse(saved) as { token: string; user: Contact; isDemo: boolean };
@@ -644,6 +684,7 @@ function AppContent() {
   async function loadConversations() {
     const result: Conversation[] = await request('/api/conversations/');
     setConversations(result);
+    saveCachedConversations(result).catch(() => {});
     if (result.length > 0 && !dockDismissedRef.current) setHomeTarget(current => current || result[0]);
   }
 
@@ -661,6 +702,7 @@ function AppContent() {
       setFirstUnreadId(firstUnread ? firstUnread.id : null);
       setHasMoreOlder(incomingList.length >= 50);
     }
+    saveCachedMessages(id, incomingList).catch(() => {});
     setMessages(current => {
       const optimistics = current.filter(m => m.optimistic);
       const olderIds = new Set(current.map(m => m.id));
@@ -802,7 +844,8 @@ function AppContent() {
 
   async function openChat(phoneNumber: string, from: 'chats' | 'friends' = 'friends') {
     const conversation = await request('/api/conversations/', 'POST', { phone: phoneNumber });
-    setChatReturn(from); setSelected(conversation); setMessages([]); setReplyingTo(null); setScreen('chat');
+    const cached = await loadCachedMessages(conversation.id);
+    setChatReturn(from); setSelected(conversation); setMessages(cached); setReplyingTo(null); setScreen('chat');
   }
 
   async function loadRequests() {
@@ -843,7 +886,8 @@ function AppContent() {
       target = list.find(item => item.id === conversationId);
     }
     if (!target) return;
-    setChatReturn('chats'); setSelected(target); setMessages([]); setScreen('chat');
+    const cached = await loadCachedMessages(target.id);
+    setChatReturn('chats'); setSelected(target); setMessages(cached); setScreen('chat');
   }
 
   function handleNotificationResponse(response: Notifications.NotificationResponse | null) {
@@ -867,6 +911,14 @@ function AppContent() {
 
   function goBack() {
     Keyboard.dismiss();
+    if (relayEnabled && screen === 'chats' && relayTab === 'radio') {
+      if (held.current || isLockedRef.current || talkTarget.current) {
+        if (!talkieBusy) cancelTalkie().catch(() => {});
+      } else {
+        setRelayTab('chats');
+      }
+      return true;
+    }
     if (screen === 'phone') { setScreen('welcome'); return true; }
     if (screen === 'otp') { setOtp(''); setScreen('phone'); return true; }
     if (screen === 'profile' && profileReturn) { setScreen(profileReturn); setProfileReturn(null); return true; }
@@ -887,7 +939,7 @@ function AppContent() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', goBack);
     return () => subscription.remove();
-  }, [screen, chatReturn, requestReturn, token]);
+  }, [screen, chatReturn, requestReturn, profileReturn, token, relayEnabled, relayTab, talkieBusy, isTalking, isLocked]);
 
   useEffect(() => {
     Notifications.getLastNotificationResponseAsync().then(handleNotificationResponse).catch(() => {});
@@ -933,6 +985,7 @@ function AppContent() {
         const result: Conversation[] = await request('/api/conversations/');
         if (active) {
           setConversations(result);
+          saveCachedConversations(result).catch(() => {});
           if (result.length > 0 && !dockDismissedRef.current) setHomeTarget(current => current || result[0]);
         }
       } catch {}
@@ -998,14 +1051,82 @@ function AppContent() {
   const homeName = resolveName(homeTarget?.contact.phone, homeTarget?.contact.name);
   const homeActivity = homeTarget ? liveActivity[homeTarget.id]?.kind || null : null;
 
+  const radioTarget = conversations.find(item => item.id === radioChoice?.id) || radioChoice || conversations[0] || null;
+  const radioChoices = radioTarget && !conversations.some(item => item.id === radioTarget.id)
+    ? [radioTarget, ...conversations] : conversations;
+  const radioIndex = radioChoices.findIndex(item => item.id === radioTarget?.id);
+  const radioView = relayEnabled && screen === 'chats' && relayTab === 'radio';
+  const radioId = radioTarget?.id;
+  const radioLastSentAt = radioTarget?.last_message?.sent_at;
+  const radioRecording = radioView && (isTalking || isLocked);
+  const latestTalkie = radioReplay?.conversationId === radioId ? radioReplay?.message ?? null : null;
+
+  useEffect(() => {
+    if (!radioView || !radioId || !token) return;
+    let active = true;
+    request(`/api/conversations/${radioId}/messages/?limit=50`).then((items: Message[]) => {
+      if (!active) return;
+      const latest = items.reduce<Message | null>((found, item) =>
+        item.type === 'voice' && (!found || item.sent_at > found.sent_at) ? item : found, null);
+      setRadioReplay({ conversationId: radioId, message: latest });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [radioView, radioId, radioLastSentAt, token]);
+
+  function openSettings() {
+    if (held.current || isLockedRef.current || isTalking || talkieBusy) return;
+    setProfileName(me?.name || '');
+    setProfileReturn(screen === 'friends' ? 'friends' : 'chats');
+    setScreen('profile');
+  }
+
+  function showRelayTab(tab: RelayTab) {
+    if (held.current || isLockedRef.current || isTalking) return;
+    Keyboard.dismiss();
+    setRelayTab(tab);
+    setScreen(tab === 'people' ? 'friends' : 'chats');
+  }
+
+  function chooseRadio(target: Conversation) {
+    if (held.current || isLockedRef.current || isTalking) return;
+    setRadioChoice(target);
+    showRelayTab('radio');
+  }
+
+  function showPersonRadio(person: Person) {
+    run(async () => {
+      const target = conversations.find(item => item.contact.phone === person.phone) ||
+        await request('/api/conversations/', 'POST', { phone: person.phone });
+      chooseRadio(target);
+    });
+  }
+
+  function personAction(person: Person) {
+    const rel = person.relationship || 'none';
+    if (!person.registered) run(invite);
+    else if (rel === 'friends') run(() => openChat(person.phone, 'friends'));
+    else if (rel === 'incoming') showRequests('friends');
+    else if (rel === 'none') run(() => sendFriendRequest(person));
+  }
+
+  function radioNeighbor(offset: number) {
+    if (radioChoices.length < 2 || radioIndex < 0) return undefined;
+    const item = radioChoices[(radioIndex + offset + radioChoices.length) % radioChoices.length];
+    return { name: resolveName(item.contact.phone, item.contact.name), select: () => chooseRadio(item) };
+  }
+
   const talkButton = (target: Conversation, compact = false) => (
     <HoldToTalkButton
+      relay={relayEnabled}
       compact={compact}
       disabled={talkieBusy}
       isTalking={isTalking}
       isBusy={talkieBusy}
       isCanceling={isCanceling}
-      onStart={() => startTalkie(target)}
+      onStart={() => {
+        if (radioView && !compact) setRadioChoice(target);
+        startTalkie(target);
+      }}
       onFinish={() => { finishTalkie().catch(() => {}); }}
       onCancel={() => { cancelTalkie().catch(() => {}); }}
       onLock={lockTalkie}
@@ -1014,8 +1135,8 @@ function AppContent() {
   );
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={[styles.safe, radioView && { backgroundColor: radioRecording ? relay.yellow : relay.radio }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={radioView && !radioRecording ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {screen === 'welcome' && <WelcomeScreen onGetStarted={() => setScreen('phone')} />}
         {screen === 'phone' && (
@@ -1051,16 +1172,53 @@ function AppContent() {
             profileName={profileName}
             profileReturn={profileReturn}
             receiving={receiving}
+            chirpEnabled={chirpEnabled}
             busy={busy}
             onChangeName={setProfileName}
             onBack={goBack}
             onSave={() => run(saveProfile)}
             onToggleReceiving={() => run(toggleReceiving)}
+            onToggleChirp={() => run(toggleChirp)}
             onSendTestNotification={() => run(sendTestNotification)}
             onSignOut={confirmSignOut}
+            relayEnabled={relayEnabled}
+            onToggleRelay={value => run(() => updateRelayInterface(value))}
           />
         )}
-        {screen === 'chats' && (
+        {radioView && <RelayRadio
+          target={radioTarget} name={resolveName(radioTarget?.contact.phone, radioTarget?.contact.name)}
+          previous={radioNeighbor(-1)} next={radioNeighbor(1)}
+          receiving={receiving} onToggle={() => run(toggleReceiving)} onSettings={openSettings}
+          onChat={() => {
+            if (radioTarget && !held.current && !isLockedRef.current && !isTalking) {
+              run(() => openChat(radioTarget.contact.phone, 'chats'));
+            }
+          }}
+          onPeople={() => showRelayTab('people')} talkButton={radioTarget && talkButton(radioTarget)}
+          latest={latestTalkie} playing={!!latestTalkie && playingId === latestTalkie.id} progress={playProgress}
+          playbackBusy={!!playingId} onPlay={() => { if (radioId && latestTalkie) handlePlayTalkie(radioId, latestTalkie.id); }}
+          isTalking={isTalking} isLocked={isLocked} isCanceling={isCanceling} talkieBusy={talkieBusy} recorder={recorder}
+          onCancel={() => { cancelTalkie().catch(() => {}); }} onFinish={() => { finishTalkie().catch(() => {}); }}
+        />}
+        {relayEnabled && screen === 'chats' && !radioView && <RelayChats
+          conversations={filteredConversations} query={chatQuery} onQuery={setChatQuery}
+          resolveName={resolveName} myId={me?.id} refreshing={refreshing}
+          onRefresh={() => pullRefresh(async () => { await Promise.all([loadConversations(), loadRequests(), processPendingTalkies()]); })}
+          onChat={item => run(() => openChat(item.contact.phone, 'chats'))} onRadio={chooseRadio}
+          onPeople={() => showRelayTab('people')} onSettings={openSettings}
+        />}
+        {relayEnabled && screen === 'friends' && <RelayPeople
+          query={query} onQuery={setQuery} friends={friends} available={available} others={others}
+          requests={incoming} resolveName={resolveName} busy={busy} refreshing={refreshing}
+          onRefresh={() => pullRefresh(async () => { await Promise.all([loadRequests(), refreshRelationships()]); })}
+          onSync={() => run(syncContacts)} onInvite={() => run(invite)} onRequests={() => showRequests('friends')}
+          onPerson={personAction} onRadio={showPersonRadio}
+          onRespond={(id, action) => run(() => respondToRequest(id, action))} onSettings={openSettings}
+        />}
+        {relayEnabled && !radioRecording && (screen === 'chats' || screen === 'friends') && (
+          <RelayNav active={screen === 'friends' ? 'people' : radioView ? 'radio' : 'chats'} incomingCount={incoming.length} onTab={showRelayTab} />
+        )}
+        {!relayEnabled && screen === 'chats' && (
           <ChatsScreen
             me={me}
             conversations={conversations}
@@ -1103,7 +1261,7 @@ function AppContent() {
             renderTalkButton={target => talkButton(target)}
           />
         )}
-        {screen === 'friends' && (
+        {!relayEnabled && screen === 'friends' && (
           <FriendsScreen
             query={query}
             synced={synced}
@@ -1120,13 +1278,7 @@ function AppContent() {
             onShowRequests={() => showRequests('friends')}
             onInvite={() => run(invite)}
             onRefresh={() => pullRefresh(async () => { await Promise.all([loadRequests(), refreshRelationships()]); })}
-            onPersonAction={person => {
-              const rel = person.relationship || 'none';
-              if (!person.registered) run(invite);
-              else if (rel === 'friends') run(() => openChat(person.phone, 'friends'));
-              else if (rel === 'incoming') showRequests('friends');
-              else if (rel === 'none') run(() => sendFriendRequest(person));
-            }}
+            onPersonAction={personAction}
           />
         )}
         {screen === 'requests' && (
@@ -1144,6 +1296,11 @@ function AppContent() {
         {screen === 'chat' && selected && (
           <ChatScreen
             selected={selected}
+            onOpenRadio={relayEnabled ? () => {
+              if (held.current || isTalking || isLocked || talkieBusy) return;
+              goBack();
+              chooseRadio(selected);
+            } : undefined}
             myId={me?.id}
             titleName={titleName}
             firstName={firstName}

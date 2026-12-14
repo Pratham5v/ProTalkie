@@ -63,7 +63,7 @@ def latency_stats(values: list[float]) -> dict[str, float]:
     }
 
 
-def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_encoder: bool = False, min_lang_prob: float = 0.5) -> dict[str, Any]:
+def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_encoder: bool = False, min_lang_prob: float = 0.5, temperatures: list[float] | None = None) -> dict[str, Any]:
     t_pipe0 = time.perf_counter()
 
     t_dec0 = time.perf_counter()
@@ -107,10 +107,11 @@ def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int, reuse_enc
 
     t_asr0 = time.perf_counter()
     reuse_meta: dict[str, Any] = {'encoder_reuse_requested': reuse_encoder, 'encoder_reuse_applied': False, 'encoder_reuse_fallback_reason': None if reuse_encoder else 'disabled'}
+    temps = temperatures if temperatures is not None else [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
     if reuse_encoder:
-        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size, min_lang_prob=min_lang_prob, meta_out=reuse_meta)
+        seg_iter, info = transcribe_with_encoder_reuse(model, retained_audio, beam_size=beam_size, temperature=temps, min_lang_prob=min_lang_prob, meta_out=reuse_meta)
     else:
-        seg_iter, info = model.transcribe(retained_audio, beam_size=beam_size, vad_filter=False)
+        seg_iter, info = model.transcribe(retained_audio, beam_size=beam_size, temperature=temps, vad_filter=False)
     raw_segments = list(seg_iter)
     asr_ms = round((time.perf_counter() - t_asr0) * 1000.0, 2)
 
@@ -164,6 +165,7 @@ def main() -> int:
     parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--reuse-encoder", action="store_true")
     parser.add_argument("--min-lang-prob", type=float, default=0.5)
+    parser.add_argument("--temperatures", default="0.0,0.2,0.4,0.6,0.8,1.0")
     parser.add_argument("--cpu-threads", type=int, default=4)
     parser.add_argument("--num-workers", type=int, default=1)
     parser.add_argument("--vad-mode", choices=["off", "builtin", "explicit"], default="explicit")
@@ -172,6 +174,7 @@ def main() -> int:
     parser.add_argument("--stage-label", default="stage3_b2b_explicit_vad")
     parser.add_argument("--output-json", type=Path, default=None)
     args = parser.parse_args()
+    temperatures = [float(x.strip()) for x in args.temperatures.split(",") if x.strip()]
 
     base_dir = args.manifest.resolve().parent
     rows = [json.loads(line) for line in args.manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -214,7 +217,7 @@ def main() -> int:
         for row in rows:
             cp = base_dir / row["audio_path"]
             if args.vad_mode == "explicit":
-                res = run_explicit(cp, model, args.beam_size, reuse_encoder=args.reuse_encoder, min_lang_prob=args.min_lang_prob)
+                res = run_explicit(cp, model, args.beam_size, reuse_encoder=args.reuse_encoder, min_lang_prob=args.min_lang_prob, temperatures=temperatures)
             else:
                 t0 = time.perf_counter()
                 segs, info = model.transcribe(str(cp), beam_size=args.beam_size, vad_filter=(args.vad_mode == "builtin"))
@@ -391,6 +394,7 @@ def main() -> int:
         "num_workers": args.num_workers,
         "beam_size": args.beam_size,
         "reuse_encoder": args.reuse_encoder,
+        "temperatures": temperatures,
         "vad_mode": args.vad_mode,
         "vad_options": vad_options_dict,
         "timing_boundaries_note": (

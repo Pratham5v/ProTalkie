@@ -862,3 +862,27 @@ class TalkieTranscriptionStatusTests(TestCase):
         ):
             benchmark_stt.run_explicit(Path("dummy.m4a"), m, beam_size=5, reuse_encoder=True, min_lang_prob=0.5)
         mock_reuse.assert_called_once()
+
+    def test_explicit_vad_passes_configured_temperatures(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from django.test import override_settings
+        from messaging.stt import _transcribe_explicit_vad
+
+        fake_audio = np.zeros(32000, dtype=np.float32)
+        chunks = [{"start": 0, "end": 16000}]
+        mock_model = MagicMock()
+        mock_model.transcribe.return_value = (iter([]), SimpleNamespace(language="en", language_probability=0.99))
+        mock_loader = MagicMock(return_value=mock_model)
+
+        with (
+            override_settings(STT_TEMPERATURES=[0.0], STT_REUSE_ENCODER=False),
+            patch("faster_whisper.audio.decode_audio", return_value=fake_audio),
+            patch("faster_whisper.vad.get_speech_timestamps", return_value=chunks),
+        ):
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+
+        _, kwargs = mock_model.transcribe.call_args
+        self.assertEqual(kwargs.get("temperature"), [0.0])
+        self.assertEqual(res["temperatures"], [0.0])

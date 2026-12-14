@@ -137,6 +137,7 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
     model = model_loader()
     t_asr0 = time.perf_counter()
     beam_size = getattr(settings, 'STT_BEAM_SIZE', 5)
+    temperatures = getattr(settings, 'STT_TEMPERATURES', [0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     use_reuse = getattr(settings, 'STT_REUSE_ENCODER', False) if reuse_encoder is None else reuse_encoder
     min_lang_prob = getattr(settings, 'STT_REUSE_ENCODER_MIN_LANG_PROB', 0.5)
     reuse_meta: dict[str, Any] = {
@@ -146,10 +147,10 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
     }
     if use_reuse:
         seg_iter, info = transcribe_with_encoder_reuse(
-            model, retained_audio, beam_size=beam_size, min_lang_prob=min_lang_prob, meta_out=reuse_meta
+            model, retained_audio, beam_size=beam_size, temperature=temperatures, min_lang_prob=min_lang_prob, meta_out=reuse_meta
         )
     else:
-        seg_iter, info = model.transcribe(retained_audio, vad_filter=False, beam_size=beam_size)
+        seg_iter, info = model.transcribe(retained_audio, vad_filter=False, beam_size=beam_size, temperature=temperatures)
     raw_segments = list(seg_iter)
     asr_ms = round((time.perf_counter() - t_asr0) * 1000.0, 2)
 
@@ -168,6 +169,7 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
         "language": getattr(info, "language", None),
         "vad_mode": "explicit",
         "beam_size": beam_size,
+        "temperatures": temperatures,
         "reuse_encoder": use_reuse,
         "encoder_reuse_requested": reuse_meta["encoder_reuse_requested"],
         "encoder_reuse_applied": reuse_meta["encoder_reuse_applied"],
@@ -203,7 +205,8 @@ def transcribe_audio_file(file_path: str | Path, duration_ms: int | None = None)
     vad_enabled = vad_mode == "builtin"
     t0 = time.perf_counter()
     beam_size = getattr(settings, 'STT_BEAM_SIZE', 5)
-    segments, info = model.transcribe(str(file_path), vad_filter=vad_enabled, beam_size=beam_size)
+    temperatures = getattr(settings, 'STT_TEMPERATURES', [0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    segments, info = model.transcribe(str(file_path), vad_filter=vad_enabled, beam_size=beam_size, temperature=temperatures)
     raw_segments = list(segments)
     text = " ".join(seg.text.strip() for seg in raw_segments if seg.text.strip()).strip()
     pipeline_ms = round((time.perf_counter() - t0) * 1000.0, 2)

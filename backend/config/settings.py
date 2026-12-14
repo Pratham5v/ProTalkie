@@ -167,3 +167,4 @@ STT_VAD_MODE = os.getenv('STT_VAD_MODE', 'explicit')
 STT_BEAM_SIZE = int(os.getenv('STT_BEAM_SIZE', '5'))
 STT_REUSE_ENCODER = os.getenv('STT_REUSE_ENCODER', 'true').lower() == 'true'
 STT_REUSE_ENCODER_MIN_LANG_PROB = float(os.getenv('STT_REUSE_ENCODER_MIN_LANG_PROB', '0.5'))
+STT_TEMPERATURES = [float(x.strip()) for x in os.getenv('STT_TEMPERATURES', '0.0,0.2,0.4,0.6,0.8,1.0').split(',') if x.strip()]

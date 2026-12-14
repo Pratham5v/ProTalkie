@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { Animated, PanResponder, Text, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { formatDuration } from '../utils';
@@ -53,6 +53,7 @@ export const RecordingDockSubtitle = React.memo(function RecordingDockSubtitle({
 });
 
 type HoldToTalkProps = {
+  relay?: boolean;
   compact?: boolean;
   disabled?: boolean;
   isTalking: boolean;
@@ -66,6 +67,7 @@ type HoldToTalkProps = {
 };
 
 export const HoldToTalkButton = React.memo(function HoldToTalkButton({
+  relay = false,
   compact = false,
   disabled = false,
   isTalking,
@@ -80,8 +82,8 @@ export const HoldToTalkButton = React.memo(function HoldToTalkButton({
   const dragX = useRef(new Animated.Value(0)).current;
   const settledRef = useRef(false);
   const cancelIntentRef = useRef(false);
-  const cbRef = useRef({ onStart, onFinish, onCancel, onLock, onCancelIntent, disabled, compact });
-  cbRef.current = { onStart, onFinish, onCancel, onLock, onCancelIntent, disabled, compact };
+  const cbRef = useRef({ onStart, onFinish, onCancel, onLock, onCancelIntent, disabled, compact, relay });
+  cbRef.current = { onStart, onFinish, onCancel, onLock, onCancelIntent, disabled, compact, relay };
 
   const resetGesture = useCallback(() => {
     cancelIntentRef.current = false;
@@ -123,7 +125,7 @@ export const HoldToTalkButton = React.memo(function HoldToTalkButton({
 
           const lockTriggered = cbRef.current.compact
             ? g.dx >= 26 || g.dy <= -38
-            : g.dx >= 50;
+            : g.dx >= 50 || (cbRef.current.relay && g.dy <= -38);
           if (lockTriggered) {
             settledRef.current = true;
             resetGesture();
@@ -158,11 +160,23 @@ export const HoldToTalkButton = React.memo(function HoldToTalkButton({
         compact ? styles.talkCompact : styles.talkMain,
         isTalking && !isCanceling && styles.talkRecording,
         isTalking && isCanceling && styles.talkCanceling,
+        relay && (compact ? relayButton.compact : relayButton.main),
+        relay && !compact && isTalking && !isCanceling && relayButton.mainRecording,
+        relay && !compact && isTalking && isCanceling && relayButton.mainCanceling,
         isBusy && styles.talkDisabled,
-        { transform: [{ translateX: dragX }] },
+        { transform: [{ translateX: dragX }, { scale: relay && !compact && isTalking ? 0.78 : 1 }] },
       ]}
     >
-      {isTalking && isCanceling ? (
+      {relay ? (
+        isTalking && !compact ? (
+          <Ionicons name={isCanceling ? 'trash-outline' : 'mic'} size={50} color="#fff" />
+        ) : (
+          <>
+            <Ionicons name={isCanceling ? 'trash-outline' : 'mic-outline'} size={compact ? 23 : 48} color="#191a19" />
+            {!compact && <Text style={relayButton.label}>{isBusy ? 'Sending…' : 'Hold to talk'}</Text>}
+          </>
+        )
+      ) : isTalking && isCanceling ? (
         <Ionicons name="trash-outline" size={compact ? 22 : 32} color="#fff" />
       ) : compact ? (
         <MaterialCommunityIcons name="radio-handheld" size={22} color="#fff" />
@@ -171,4 +185,12 @@ export const HoldToTalkButton = React.memo(function HoldToTalkButton({
       )}
     </Animated.View>
   );
+});
+
+const relayButton = StyleSheet.create({
+  compact: { backgroundColor: '#ffda39' },
+  main: { width: 214, height: 214, borderRadius: 107, borderBottomWidth: 5, borderColor: '#b39420', backgroundColor: '#ffda39', gap: 8 },
+  mainRecording: { backgroundColor: '#ef4444', borderColor: '#b91c1c', shadowColor: '#ef4444', shadowOpacity: 0.45, shadowRadius: 20, elevation: 8 },
+  mainCanceling: { backgroundColor: '#dc2626', borderColor: '#991b1b' },
+  label: { fontSize: 18, fontWeight: '700', color: '#191a19' },
 });

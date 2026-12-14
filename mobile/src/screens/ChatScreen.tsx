@@ -6,11 +6,13 @@ import { MessageBubble, VideoModalPlayer } from '../components/MessageBubble';
 import { Conversation, Message } from '../types';
 import { getInitials, replyPreviewLabel } from '../utils';
 import { styles } from '../styles';
+import { relay, RelayIcon } from './RelayScreens';
 
 const QUICK_EMOJIS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
 
 export function ChatScreen({
   selected,
+  onOpenRadio,
   myId,
   titleName,
   firstName,
@@ -61,6 +63,7 @@ export function ChatScreen({
   renderTalkButton,
 }: {
   selected: Conversation;
+  onOpenRadio?: () => void;
   myId?: string;
   titleName: string;
   firstName: string;
@@ -112,49 +115,50 @@ export function ChatScreen({
 }) {
   return (
     <>
-      <View style={styles.chatHeader}>
+      <View style={[styles.chatHeader, onOpenRadio && { backgroundColor: relay.radio, borderBottomColor: '#2e2f2b' }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} hitSlop={12} style={styles.chatBackBtn}>
-          <Ionicons name="chevron-back" size={24} color="#1a1a1a" />
+          <Ionicons name="chevron-back" size={24} color={onOpenRadio ? relay.paper : '#1a1a1a'} />
         </Pressable>
-        <View style={[styles.chatAvatarRing, receiving && styles.chatAvatarRingLive]}>
-          <View style={styles.chatAvatar}>
-            <Text style={styles.chatAvatarText}>{getInitials(titleName)}</Text>
+        <View style={[styles.chatAvatarRing, receiving && styles.chatAvatarRingLive, onOpenRadio && { borderColor: receiving ? relay.yellow : '#32332f' }]}>
+          <View style={[styles.chatAvatar, onOpenRadio && { backgroundColor: relay.surface2 }]}>
+            <Text style={[styles.chatAvatarText, onOpenRadio && { color: relay.yellow }]}>{getInitials(titleName)}</Text>
           </View>
         </View>
         <View style={styles.chatHeaderMeta}>
-          <Text numberOfLines={1} style={styles.chatHeaderName}>{titleName}</Text>
-          <Text numberOfLines={1} style={[styles.chatHeaderStatus, !receiving && !isTalking && styles.chatHeaderStatusOff, isTalking && styles.chatHeaderStatusRecording]}>
+          <Text numberOfLines={1} style={[styles.chatHeaderName, onOpenRadio && { color: relay.paper }]}>{titleName}</Text>
+          <Text numberOfLines={1} style={[styles.chatHeaderStatus, !receiving && !isTalking && styles.chatHeaderStatusOff, isTalking && styles.chatHeaderStatusRecording, onOpenRadio && !isTalking && { color: receiving ? relay.yellow : relay.muted }, onOpenRadio && isTalking && { color: '#f87171' }]}>
             {chatSubtitle}
           </Text>
         </View>
         <View style={styles.chatHeaderActions}>
+          {onOpenRadio && <RelayIcon name="radio-outline" label="Open radio" onPress={onOpenRadio} accent />}
           <Pressable accessibilityRole="button" accessibilityLabel="Toggle Walkie Talkie receiving" onPress={onToggleReceiving} hitSlop={8} style={styles.chatHeaderIconBtn}>
-            <Ionicons name={receiving ? 'notifications-outline' : 'notifications-off-outline'} size={21} color={receiving ? '#1e1e1e' : '#999'} />
+            <Ionicons name={receiving ? 'notifications-outline' : 'notifications-off-outline'} size={21} color={receiving ? (onOpenRadio ? relay.paper : '#1e1e1e') : (onOpenRadio ? relay.muted : '#999')} />
           </Pressable>
         </View>
       </View>
 
       <FlatList
         ref={chatListRef}
-        style={styles.chatListBg}
+        style={[styles.chatListBg, onOpenRadio && { backgroundColor: relay.radio }]}
         contentContainerStyle={styles.messageList}
         inverted={reversedMessages.length > 0}
         data={reversedMessages}
         keyExtractor={item => item.id}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00a884" colors={['#00a884']} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={onOpenRadio ? relay.yellow : '#00a884'} colors={[onOpenRadio ? relay.yellow : '#00a884']} />}
         onEndReached={onLoadOlder}
         onEndReachedThreshold={0.3}
         ListFooterComponent={
           loadingOlder ? (
             <View style={styles.olderLoader}>
-              <ActivityIndicator size="small" color="#00a884" />
+              <ActivityIndicator size="small" color={onOpenRadio ? relay.yellow : '#00a884'} />
             </View>
           ) : undefined
         }
         ListEmptyComponent={
           <View style={styles.chatEmptyState}>
-            <View style={styles.chatEmptyPill}>
-              <Text style={styles.chatEmptyPillText}>No messages yet · Hold the Talkie button or send a text</Text>
+            <View style={[styles.chatEmptyPill, onOpenRadio && { backgroundColor: relay.soft, borderColor: relay.line, borderWidth: 1 }]}>
+              <Text style={[styles.chatEmptyPillText, onOpenRadio && { color: relay.muted }]}>No messages yet · Hold the Talkie button or send a text</Text>
             </View>
           </View>
         }
@@ -166,6 +170,7 @@ export function ChatScreen({
           return (
             <MessageBubble
               item={item}
+              relayEnabled={!!onOpenRadio}
               isMine={isMine}
               myId={myId}
               contactLabel={firstName}
@@ -193,88 +198,88 @@ export function ChatScreen({
       />
 
       {replyingTo && (
-        <View style={styles.replyBar}>
-          <View style={styles.replyBarAccent} />
+        <View style={[styles.replyBar, onOpenRadio && { backgroundColor: relay.soft, borderTopColor: relay.line }]}>
+          <View style={[styles.replyBarAccent, onOpenRadio && { backgroundColor: relay.yellow }]} />
           <View style={styles.replyBarBody}>
-            <Text numberOfLines={1} style={styles.replyBarSender}>{replyingTo.sender_id === myId ? 'You' : firstName}</Text>
-            <Text numberOfLines={1} style={styles.replyBarPreview}>{replyPreviewLabel(replyingTo)}</Text>
+            <Text numberOfLines={1} style={[styles.replyBarSender, onOpenRadio && { color: relay.yellow }]}>{replyingTo.sender_id === myId ? 'You' : firstName}</Text>
+            <Text numberOfLines={1} style={[styles.replyBarPreview, onOpenRadio && { color: relay.muted }]}>{replyPreviewLabel(replyingTo)}</Text>
           </View>
           <Pressable accessibilityLabel="Cancel reply" hitSlop={8} onPress={() => onSetReplyingTo(null)} style={styles.replyBarClose}>
-            <Ionicons name="close" size={18} color="#777" />
+            <Ionicons name="close" size={18} color={onOpenRadio ? relay.muted : '#777'} />
           </Pressable>
         </View>
       )}
 
       {isTalking && <RecordingBanner recorder={recorder} isLocked={isLocked} isCanceling={isCanceling} />}
       {mediaBusy && (
-        <View style={styles.uploadingBanner}>
+        <View style={[styles.uploadingBanner, onOpenRadio && { backgroundColor: relay.soft, borderTopColor: relay.line }]}>
           <View style={styles.uploadingTopRow}>
-            <ActivityIndicator size="small" color="#c81414" />
-            <Text style={styles.uploadingBannerText}>
+            <ActivityIndicator size="small" color={onOpenRadio ? relay.yellow : '#c81414'} />
+            <Text style={[styles.uploadingBannerText, onOpenRadio && { color: relay.paper }]}>
               {uploadProgress !== null ? `Uploading media… ${uploadProgress}%` : 'Uploading media…'}
             </Text>
           </View>
           {uploadProgress !== null && (
             <View style={styles.uploadProgressTrack}>
-              <View style={[styles.uploadProgressFill, { width: `${Math.min(100, Math.max(4, uploadProgress))}%` }]} />
+              <View style={[styles.uploadProgressFill, onOpenRadio && { backgroundColor: relay.yellow }, { width: `${Math.min(100, Math.max(4, uploadProgress))}%` }]} />
             </View>
           )}
         </View>
       )}
 
       {isLocked ? (
-        <View style={styles.compose}>
+        <View style={[styles.compose, onOpenRadio && { backgroundColor: relay.radio, borderTopColor: '#2e2f2b' }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Cancel Talkie" onPress={onCancelTalkie} style={({ pressed }) => [styles.lockedCancelBtn, pressed && styles.pressed]}>
             <Ionicons name="trash-outline" size={20} color="#dc0808" />
             <Text style={styles.lockedCancelText}>Cancel</Text>
           </Pressable>
           <View style={styles.lockedCenter}>
             <View style={styles.recordingDot} />
-            <Text style={styles.lockedCenterText}>Recording locked</Text>
+            <Text style={[styles.lockedCenterText, onOpenRadio && { color: relay.paper }]}>Recording locked</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Send Talkie" onPress={onFinishTalkie} style={({ pressed }) => [styles.lockedSendBtn, pressed && styles.pressed]}>
-            <Ionicons name="arrow-up" size={21} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Send Talkie" onPress={onFinishTalkie} style={({ pressed }) => [styles.lockedSendBtn, onOpenRadio && { backgroundColor: relay.yellow }, pressed && styles.pressed]}>
+            <Ionicons name="arrow-up" size={21} color={onOpenRadio ? relay.ink : '#fff'} />
           </Pressable>
         </View>
       ) : (
-        <View style={styles.composeWrap}>
+        <View style={[styles.composeWrap, onOpenRadio && { backgroundColor: relay.radio }]}>
           {isTalking && !isCanceling && (
-            <View style={styles.lockFloatPill}>
-              <Ionicons name="lock-closed-outline" size={13} color="#423e38" />
-              <Text style={styles.lockFloatText}>Swipe → or ↑ to lock</Text>
+            <View style={[styles.lockFloatPill, onOpenRadio && { backgroundColor: relay.soft, borderColor: relay.line }]}>
+              <Ionicons name="lock-closed-outline" size={13} color={onOpenRadio ? relay.yellow : '#423e38'} />
+              <Text style={[styles.lockFloatText, onOpenRadio && { color: relay.paper }]}>Swipe → or ↑ to lock</Text>
             </View>
           )}
-          <View style={styles.compose}>
+          <View style={[styles.compose, onOpenRadio && { backgroundColor: relay.radio, borderTopColor: '#2e2f2b' }]}>
             {isTalking ? (
-              <View style={[styles.slideCancelTrack, isCanceling && styles.slideCancelTrackActive]}>
-                <Ionicons name="chevron-back" size={16} color={isCanceling ? '#dc0808' : '#667781'} />
-                <Text style={[styles.slideCancelText, isCanceling && styles.slideCancelTextActive]}>
+              <View style={[styles.slideCancelTrack, onOpenRadio && { backgroundColor: relay.soft }, isCanceling && styles.slideCancelTrackActive]}>
+                <Ionicons name="chevron-back" size={16} color={isCanceling ? '#dc0808' : (onOpenRadio ? relay.muted : '#667781')} />
+                <Text style={[styles.slideCancelText, onOpenRadio && { color: relay.muted }, isCanceling && styles.slideCancelTextActive]}>
                   {isCanceling ? 'Release to cancel' : 'Slide left to cancel'}
                 </Text>
               </View>
             ) : (
-              <View style={styles.composePill}>
+              <View style={[styles.composePill, onOpenRadio && { backgroundColor: relay.soft, borderColor: relay.line, borderWidth: 1 }]}>
                 <TextInput
-                  style={styles.composeInput}
+                  style={[styles.composeInput, onOpenRadio && { color: relay.paper }]}
                   placeholder="Message"
-                  placeholderTextColor="#667781"
+                  placeholderTextColor={onOpenRadio ? relay.muted : '#667781'}
                   value={text}
                   onChangeText={onChangeText}
                   multiline
                 />
                 <Pressable accessibilityRole="button" accessibilityLabel="Attach media" disabled={mediaBusy} onPress={() => onSetAttachOpen(true)} hitSlop={6} style={({ pressed }) => [styles.composeIconBtn, pressed && styles.pressed]}>
-                  <Ionicons name="attach" size={22} color="#54656f" style={{ transform: [{ rotate: '-45deg' }] }} />
+                  <Ionicons name="attach" size={22} color={onOpenRadio ? relay.muted : '#54656f'} style={{ transform: [{ rotate: '-45deg' }] }} />
                 </Pressable>
                 {text.trim().length === 0 && (
                   <Pressable accessibilityRole="button" accessibilityLabel="Open camera" disabled={mediaBusy} onPress={onTakeWithCamera} hitSlop={6} style={({ pressed }) => [styles.composeIconBtn, pressed && styles.pressed]}>
-                    <Ionicons name="camera-outline" size={21} color="#54656f" />
+                    <Ionicons name="camera-outline" size={21} color={onOpenRadio ? relay.muted : '#54656f'} />
                   </Pressable>
                 )}
               </View>
             )}
             {text.trim().length > 0 && !isTalking ? (
-              <Pressable accessibilityLabel="Send message" style={styles.sendButton} onPress={onSendText}>
-                <Ionicons name="send" size={18} color="#fff" style={{ marginLeft: 2 }} />
+              <Pressable accessibilityLabel="Send message" style={[styles.sendButton, onOpenRadio && { backgroundColor: relay.yellow }]} onPress={onSendText}>
+                <Ionicons name="send" size={18} color={onOpenRadio ? relay.ink : '#fff'} style={{ marginLeft: 2 }} />
               </Pressable>
             ) : (
               renderTalkButton(selected)
@@ -285,25 +290,25 @@ export function ChatScreen({
 
       <Modal visible={attachOpen} transparent animationType="slide" onRequestClose={() => onSetAttachOpen(false)}>
         <View style={styles.modalShade}>
-          <View style={styles.modalCard}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.modalTitle}>Share in chat</Text>
+          <View style={[styles.modalCard, onOpenRadio && { backgroundColor: relay.soft, borderTopWidth: 1, borderColor: relay.line }]}>
+            <View style={[styles.sheetHandle, onOpenRadio && { backgroundColor: '#3f403b' }]} />
+            <Text style={[styles.modalTitle, onOpenRadio && { color: relay.paper }]}>Share in chat</Text>
             <Pressable style={({ pressed }) => [styles.attachOptionRow, pressed && styles.pressed]} onPress={onPickFromLibrary}>
-              <View style={styles.attachOptionIcon}><Ionicons name="images-outline" size={20} color="#c81414" /></View>
-              <View style={styles.flex}><Text style={styles.attachOptionTitle}>Photo or Video</Text><Text style={styles.attachOptionSub}>Choose from your gallery</Text></View>
-              <Ionicons name="chevron-forward" size={18} color="#bbb" />
+              <View style={[styles.attachOptionIcon, onOpenRadio && { backgroundColor: relay.surface2 }]}><Ionicons name="images-outline" size={20} color={onOpenRadio ? relay.yellow : '#c81414'} /></View>
+              <View style={styles.flex}><Text style={[styles.attachOptionTitle, onOpenRadio && { color: relay.paper }]}>Photo or Video</Text><Text style={[styles.attachOptionSub, onOpenRadio && { color: relay.muted }]}>Choose from your gallery</Text></View>
+              <Ionicons name="chevron-forward" size={18} color={onOpenRadio ? relay.muted : '#bbb'} />
             </Pressable>
             <Pressable style={({ pressed }) => [styles.attachOptionRow, pressed && styles.pressed]} onPress={onTakeWithCamera}>
-              <View style={styles.attachOptionIcon}><Ionicons name="camera-outline" size={20} color="#c81414" /></View>
-              <View style={styles.flex}><Text style={styles.attachOptionTitle}>Camera</Text><Text style={styles.attachOptionSub}>Take a new photo or video</Text></View>
-              <Ionicons name="chevron-forward" size={18} color="#bbb" />
+              <View style={[styles.attachOptionIcon, onOpenRadio && { backgroundColor: relay.surface2 }]}><Ionicons name="camera-outline" size={20} color={onOpenRadio ? relay.yellow : '#c81414'} /></View>
+              <View style={styles.flex}><Text style={[styles.attachOptionTitle, onOpenRadio && { color: relay.paper }]}>Camera</Text><Text style={[styles.attachOptionSub, onOpenRadio && { color: relay.muted }]}>Take a new photo or video</Text></View>
+              <Ionicons name="chevron-forward" size={18} color={onOpenRadio ? relay.muted : '#bbb'} />
             </Pressable>
             <Pressable style={({ pressed }) => [styles.attachOptionRow, pressed && styles.pressed]} onPress={onPickDocument}>
-              <View style={styles.attachOptionIcon}><Ionicons name="musical-notes-outline" size={20} color="#c81414" /></View>
-              <View style={styles.flex}><Text style={styles.attachOptionTitle}>Audio or File</Text><Text style={styles.attachOptionSub}>Send audio tracks, PDFs, or documents</Text></View>
-              <Ionicons name="chevron-forward" size={18} color="#bbb" />
+              <View style={[styles.attachOptionIcon, onOpenRadio && { backgroundColor: relay.surface2 }]}><Ionicons name="musical-notes-outline" size={20} color={onOpenRadio ? relay.yellow : '#c81414'} /></View>
+              <View style={styles.flex}><Text style={[styles.attachOptionTitle, onOpenRadio && { color: relay.paper }]}>Audio or File</Text><Text style={[styles.attachOptionSub, onOpenRadio && { color: relay.muted }]}>Send audio tracks, PDFs, or documents</Text></View>
+              <Ionicons name="chevron-forward" size={18} color={onOpenRadio ? relay.muted : '#bbb'} />
             </Pressable>
-            <Pressable onPress={() => onSetAttachOpen(false)}><Text style={styles.cancel}>Cancel</Text></Pressable>
+            <Pressable onPress={() => onSetAttachOpen(false)}><Text style={[styles.cancel, onOpenRadio && { color: relay.muted }]}>Cancel</Text></Pressable>
           </View>
         </View>
       </Modal>
@@ -321,7 +326,7 @@ export function ChatScreen({
       {reactionTarget && (
         <Modal visible transparent animationType="fade" onRequestClose={onCloseReactions}>
           <Pressable style={styles.reactionModalBackdrop} onPress={onCloseReactions}>
-            <View style={styles.reactionSheet}>
+            <View style={[styles.reactionSheet, onOpenRadio && { backgroundColor: relay.soft, borderColor: relay.line, borderWidth: 1 }]}>
               <View style={styles.reactionEmojiRow}>
                 {QUICK_EMOJIS.map(emoji => {
                   const active = reactionTarget.reactions?.some(r => r.emoji === emoji && r.me);

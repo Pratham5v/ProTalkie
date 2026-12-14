@@ -8,20 +8,27 @@ export function PrimaryButton({
   onPress,
   disabled = false,
   busy = false,
+  relayMode = false,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
+  relayMode?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || busy}
-      style={({ pressed }) => [styles.primary, (disabled || busy) && styles.primaryDisabled, pressed && !disabled && styles.pressed]}
+      style={({ pressed }) => [
+        styles.primary,
+        relayMode && { backgroundColor: '#ffda39' },
+        (disabled || busy) && styles.primaryDisabled,
+        pressed && !disabled && styles.pressed,
+      ]}
     >
-      {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{label}</Text>}
+      {busy ? <ActivityIndicator color={relayMode ? '#191a19' : '#fff'} /> : <Text style={[styles.primaryText, relayMode && { color: '#191a19' }]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -30,23 +37,25 @@ export function ScreenHeader({
   title,
   onBack,
   right,
+  relayMode = false,
 }: {
   title: string;
   onBack: () => void;
   right?: React.ReactNode;
+  relayMode?: boolean;
 }) {
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, relayMode && { backgroundColor: '#141513', borderBottomColor: '#2e2f2b' }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Go back"
         onPress={onBack}
         hitSlop={12}
-        style={({ pressed }) => [styles.headerCircleBtn, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.headerCircleBtn, relayMode && { backgroundColor: '#2a2b27', borderWidth: 1, borderColor: '#373833' }, pressed && styles.pressed]}
       >
-        <Ionicons name="chevron-back" size={20} color="#1b1b1b" />
+        <Ionicons name="chevron-back" size={20} color={relayMode ? '#faf9f5' : '#1b1b1b'} />
       </Pressable>
-      <Text numberOfLines={1} style={styles.headerTitle}>{title}</Text>
+      <Text numberOfLines={1} style={[styles.headerTitle, relayMode && { color: '#faf9f5' }]}>{title}</Text>
       <View style={[styles.headerSide, styles.alignRight]}>{right}</View>
     </View>
   );

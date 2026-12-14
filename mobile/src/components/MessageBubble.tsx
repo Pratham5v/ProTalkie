@@ -38,6 +38,7 @@ export function VideoModalPlayer({ uri, onClose }: { uri: string; onClose: () =>
 }
 
 type MessageBubbleProps = {
+  relayEnabled?: boolean;
   item: Message;
   isMine: boolean;
   myId?: string;
@@ -58,6 +59,7 @@ type MessageBubbleProps = {
 };
 
 export const MessageBubble = React.memo(function MessageBubble({
+  relayEnabled = false,
   item,
   isMine,
   myId,
@@ -126,39 +128,52 @@ export const MessageBubble = React.memo(function MessageBubble({
     <View>
       {showDatePill && (
         <View style={styles.datePillWrap}>
-          <View style={styles.datePill}>
-            <Text style={styles.datePillText}>{formatDatePill(item.sent_at)}</Text>
+          <View style={[styles.datePill, relayEnabled && { backgroundColor: '#20211e', borderColor: '#32332f', borderWidth: 1 }]}>
+            <Text style={[styles.datePillText, relayEnabled && { color: '#9a9c95' }]}>{formatDatePill(item.sent_at)}</Text>
           </View>
         </View>
       )}
       {showUnreadDivider && (
         <View style={styles.unreadDividerWrap}>
-          <View style={styles.unreadDividerLine} />
-          <View style={styles.unreadDividerPill}>
-            <Text style={styles.unreadDividerText}>Unread messages</Text>
+          <View style={[styles.unreadDividerLine, relayEnabled && { backgroundColor: '#32332f' }]} />
+          <View style={[styles.unreadDividerPill, relayEnabled && { backgroundColor: '#ffda39' }]}>
+            <Text style={[styles.unreadDividerText, relayEnabled && { color: '#191a19' }]}>Unread messages</Text>
           </View>
-          <View style={styles.unreadDividerLine} />
+          <View style={[styles.unreadDividerLine, relayEnabled && { backgroundColor: '#32332f' }]} />
         </View>
       )}
       <View style={styles.swipeRow} {...panResponder.panHandlers}>
         <Animated.View pointerEvents="none" style={[styles.swipeReplyHint, { opacity: replyIconOpacity }]}>
-          <Ionicons name="arrow-undo" size={16} color="#c81414" />
+          <Ionicons name="arrow-undo" size={16} color={relayEnabled ? '#ffda39' : '#c81414'} />
         </Animated.View>
         <Animated.View style={{ transform: [{ translateX }] }}>
           <Pressable
             onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }}
             delayLongPress={260}
-            style={[styles.bubble, isMine ? styles.mine : styles.theirs, item.type === 'voice' && styles.voiceBubbleCard]}
+            style={[
+              styles.bubble,
+              isMine ? styles.mine : styles.theirs,
+              relayEnabled && (isMine
+                ? { backgroundColor: '#2b2716', borderColor: '#4c431e', borderWidth: 1 }
+                : { backgroundColor: '#20211e', borderColor: '#32332f', borderWidth: 1 }),
+              item.type === 'voice' && styles.voiceBubbleCard,
+            ]}
           >
             {item.reply_to && (
               <Pressable
                 onPress={() => onJumpToReply(item.reply_to!.id)}
-                style={[styles.quotedBox, isMine ? styles.quotedBoxMine : styles.quotedBoxTheirs]}
+                style={[
+                  styles.quotedBox,
+                  isMine ? styles.quotedBoxMine : styles.quotedBoxTheirs,
+                  relayEnabled && (isMine
+                    ? { backgroundColor: '#211e11', borderLeftColor: '#ffda39' }
+                    : { backgroundColor: '#2a2b27', borderLeftColor: '#9a9c95' }),
+                ]}
               >
-                <Text numberOfLines={1} style={styles.quotedSender}>
+                <Text numberOfLines={1} style={[styles.quotedSender, relayEnabled && { color: '#ffda39' }]}>
                   {item.reply_to.sender_id === myId ? 'You' : contactLabel}
                 </Text>
-                <Text numberOfLines={1} style={styles.quotedText}>
+                <Text numberOfLines={1} style={[styles.quotedText, relayEnabled && { color: '#b4b5af' }]}>
                   {replyPreviewLabel(item.reply_to)}
                 </Text>
               </Pressable>
@@ -171,9 +186,13 @@ export const MessageBubble = React.memo(function MessageBubble({
                     accessibilityLabel={isPlayingThis ? 'Playing Talkie' : 'Play Talkie'}
                     disabled={disablePlay}
                     onPress={() => onPlayTalkie(item.id)}
-                    style={[styles.voicePlayBtn, isMine ? styles.voicePlayMine : styles.voicePlayTheirs]}
+                    style={[
+                      styles.voicePlayBtn,
+                      isMine ? styles.voicePlayMine : styles.voicePlayTheirs,
+                      relayEnabled && (isMine ? { backgroundColor: '#ffda39' } : { backgroundColor: '#2a2b27' }),
+                    ]}
                   >
-                    <Ionicons name={isPlayingThis ? 'volume-high' : 'play'} size={17} color="#fff" style={!isPlayingThis ? { marginLeft: 2 } : undefined} />
+                    <Ionicons name={isPlayingThis ? 'volume-high' : 'play'} size={17} color={relayEnabled && isMine ? '#191a19' : '#fff'} style={!isPlayingThis ? { marginLeft: 2 } : undefined} />
                   </Pressable>
                   <View style={styles.waveformRow}>
                     {bars.map((height, barIdx) => {
@@ -184,20 +203,24 @@ export const MessageBubble = React.memo(function MessageBubble({
                           style={[
                             styles.waveBar,
                             { height },
-                            isMine
-                              ? (filled ? styles.waveBarMineActive : styles.waveBarMineIdle)
-                              : (filled ? styles.waveBarTheirsActive : styles.waveBarTheirsIdle),
+                            relayEnabled
+                              ? (isMine
+                                  ? { backgroundColor: filled ? '#ffda39' : '#63592d' }
+                                  : { backgroundColor: filled ? '#faf9f5' : '#4f514b' })
+                              : (isMine
+                                  ? (filled ? styles.waveBarMineActive : styles.waveBarMineIdle)
+                                  : (filled ? styles.waveBarTheirsActive : styles.waveBarTheirsIdle)),
                           ]}
                         />
                       );
                     })}
                   </View>
-                  <Text style={[styles.voiceDurLabel, isMine && styles.voiceDurLabelMine]}>
+                  <Text style={[styles.voiceDurLabel, isMine && styles.voiceDurLabelMine, relayEnabled && { color: '#b4b5af' }]}>
                     {formatDuration(item.duration_ms)}
                   </Text>
                 </View>
                 <View style={styles.voiceFooterRow}>
-                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine, relayEnabled && { color: '#9a9c95' }]}>
                     {timeLabel}{isMine && heardLabel ? ` · Heard ${heardLabel}` : ''}
                   </Text>
                   {isMine ? (
@@ -205,7 +228,7 @@ export const MessageBubble = React.memo(function MessageBubble({
                       <Ionicons
                         name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
                         size={15}
-                        color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                        color={status === 'read' ? '#38bdf8' : (relayEnabled ? '#9a9c95' : '#7b6c6a')}
                       />
                     </View>
                   ) : (
@@ -213,9 +236,9 @@ export const MessageBubble = React.memo(function MessageBubble({
                       accessibilityRole="button"
                       accessibilityLabel={`Playback speed ${playbackRate}x`}
                       onPress={onCycleSpeed}
-                      style={styles.speedPill}
+                      style={[styles.speedPill, relayEnabled && { backgroundColor: '#2a2b27' }]}
                     >
-                      <Text style={styles.speedPillText}>{playbackRate}×</Text>
+                      <Text style={[styles.speedPillText, relayEnabled && { color: '#faf9f5' }]}>{playbackRate}×</Text>
                     </Pressable>
                   )}
                 </View>
@@ -231,14 +254,14 @@ export const MessageBubble = React.memo(function MessageBubble({
                     </View>
                   )}
                 </Pressable>
-                {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption]}>{item.text_body}</Text>}
+                {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption, relayEnabled && { color: '#faf9f5' }]}>{item.text_body}</Text>}
                 <View style={styles.textMetaRow}>
-                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine, relayEnabled && { color: '#9a9c95' }]}>{timeLabel}</Text>
                   {isMine && (
                     <Ionicons
                       name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
                       size={15}
-                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      color={status === 'read' ? '#38bdf8' : (relayEnabled ? '#9a9c95' : '#7b6c6a')}
                       style={styles.tickIcon}
                     />
                   )}
@@ -258,14 +281,14 @@ export const MessageBubble = React.memo(function MessageBubble({
                     </View>
                   </View>
                 </Pressable>
-                {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption]}>{item.text_body}</Text>}
+                {!!item.text_body && <Text style={[styles.messageText, styles.mediaCaption, relayEnabled && { color: '#faf9f5' }]}>{item.text_body}</Text>}
                 <View style={styles.textMetaRow}>
-                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine, relayEnabled && { color: '#9a9c95' }]}>{timeLabel}</Text>
                   {isMine && (
                     <Ionicons
                       name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
                       size={15}
-                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      color={status === 'read' ? '#38bdf8' : (relayEnabled ? '#9a9c95' : '#7b6c6a')}
                       style={styles.tickIcon}
                     />
                   )}
@@ -273,26 +296,26 @@ export const MessageBubble = React.memo(function MessageBubble({
               </View>
             ) : item.type === 'document' ? (
               <View>
-                <Pressable onPress={() => onOpenMedia(item)} onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }} delayLongPress={260} style={[styles.docCard, isMine && styles.docCardMine]}>
-                  <View style={[styles.docIconWrap, isMine && styles.docIconWrapMine]}>
+                <Pressable onPress={() => onOpenMedia(item)} onLongPress={() => { Vibration.vibrate(10); onOpenReactions(item); }} delayLongPress={260} style={[styles.docCard, isMine && styles.docCardMine, relayEnabled && { backgroundColor: isMine ? '#211e11' : '#2a2b27' }]}>
+                  <View style={[styles.docIconWrap, isMine && styles.docIconWrapMine, relayEnabled && { backgroundColor: '#141513' }]}>
                     <Ionicons
                       name={isAudioFileName(item.text_body) ? 'musical-notes' : 'document-text'}
                       size={20}
-                      color={isMine ? '#c81414' : '#141414'}
+                      color={relayEnabled ? '#ffda39' : (isMine ? '#c81414' : '#141414')}
                     />
                   </View>
                   <View style={styles.docInfo}>
-                    <Text numberOfLines={1} style={styles.docTitle}>{item.text_body || 'Attachment'}</Text>
-                    <Text style={styles.docSub}>{isAudioFileName(item.text_body) ? 'Tap to play audio' : 'Tap to open file'}</Text>
+                    <Text numberOfLines={1} style={[styles.docTitle, relayEnabled && { color: '#faf9f5' }]}>{item.text_body || 'Attachment'}</Text>
+                    <Text style={[styles.docSub, relayEnabled && { color: '#9a9c95' }]}>{isAudioFileName(item.text_body) ? 'Tap to play audio' : 'Tap to open file'}</Text>
                   </View>
                 </Pressable>
                 <View style={styles.textMetaRow}>
-                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine, relayEnabled && { color: '#9a9c95' }]}>{timeLabel}</Text>
                   {isMine && (
                     <Ionicons
                       name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
                       size={15}
-                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      color={status === 'read' ? '#38bdf8' : (relayEnabled ? '#9a9c95' : '#7b6c6a')}
                       style={styles.tickIcon}
                     />
                   )}
@@ -300,14 +323,14 @@ export const MessageBubble = React.memo(function MessageBubble({
               </View>
             ) : (
               <View>
-                <Text style={styles.messageText}>{item.text_body}</Text>
+                <Text style={[styles.messageText, relayEnabled && { color: '#faf9f5' }]}>{item.text_body}</Text>
                 <View style={styles.textMetaRow}>
-                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine]}>{timeLabel}</Text>
+                  <Text style={[styles.metaTime, isMine && styles.metaTimeMine, relayEnabled && { color: '#9a9c95' }]}>{timeLabel}</Text>
                   {isMine && (
                     <Ionicons
                       name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
                       size={15}
-                      color={status === 'read' ? '#1d9bf0' : '#7b6c6a'}
+                      color={status === 'read' ? '#38bdf8' : (relayEnabled ? '#9a9c95' : '#7b6c6a')}
                       style={styles.tickIcon}
                     />
                   )}
@@ -321,10 +344,15 @@ export const MessageBubble = React.memo(function MessageBubble({
                 <Pressable
                   key={r.emoji}
                   onPress={() => onReact(item.id, r.emoji)}
-                  style={[styles.reactionPill, r.me && styles.reactionPillMine]}
+                  style={[
+                    styles.reactionPill,
+                    r.me && styles.reactionPillMine,
+                    relayEnabled && { backgroundColor: '#20211e', borderColor: '#32332f' },
+                    relayEnabled && r.me && { backgroundColor: '#2b2716', borderColor: '#ffda39' },
+                  ]}
                 >
                   <Text style={styles.reactionEmoji}>{r.emoji}</Text>
-                  {r.count > 1 && <Text style={[styles.reactionCount, r.me && styles.reactionCountMine]}>{r.count}</Text>}
+                  {r.count > 1 && <Text style={[styles.reactionCount, r.me && styles.reactionCountMine, relayEnabled && { color: '#faf9f5' }, relayEnabled && r.me && { color: '#ffda39' }]}>{r.count}</Text>}
                 </Pressable>
               ))}
             </View>

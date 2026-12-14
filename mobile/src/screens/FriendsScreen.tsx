@@ -158,6 +158,7 @@ export function RequestsScreen({
   outgoing,
   busy,
   refreshing,
+  relayMode = false,
   resolveName,
   onBack,
   onRefresh,
@@ -167,46 +168,47 @@ export function RequestsScreen({
   outgoing: FriendRequest[];
   busy: boolean;
   refreshing: boolean;
+  relayMode?: boolean;
   resolveName: (phone?: string, fallback?: string) => string;
   onBack: () => void;
   onRefresh: () => void;
   onRespond: (id: string, action: 'accept' | 'decline') => void;
 }) {
   return (
-    <View style={styles.appCanvas}>
-      <ScreenHeader title="Friend Requests" onBack={onBack} />
+    <View style={[styles.appCanvas, relayMode && { backgroundColor: '#141513' }]}>
+      <ScreenHeader title="Friend Requests" onBack={onBack} relayMode={relayMode} />
       <ScrollView
         style={styles.flex}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.peopleList}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#d90909" colors={['#d90909']} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={relayMode ? '#ffda39' : '#d90909'} colors={[relayMode ? '#ffda39' : '#d90909']} />}
       >
-        <Text style={styles.sectionLabel}>RECEIVED · {incoming.length}</Text>
+        <Text style={[styles.sectionLabel, relayMode && { color: '#9a9c95' }]}>RECEIVED · {incoming.length}</Text>
         {incoming.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <View style={styles.emptyCardIcon}><Ionicons name="person-add-outline" size={22} color="#c81414" /></View>
-            <Text style={styles.emptyCardTitle}>No friend requests</Text>
-            <Text style={styles.emptyCardSub}>When someone adds you on Walkie Talkie, their request will show up here.</Text>
+          <View style={[styles.emptyCard, relayMode && { backgroundColor: '#20211e', borderColor: '#32332f' }]}>
+            <View style={[styles.emptyCardIcon, relayMode && { backgroundColor: '#2a2b27' }]}><Ionicons name="person-add-outline" size={22} color={relayMode ? '#ffda39' : '#c81414'} /></View>
+            <Text style={[styles.emptyCardTitle, relayMode && { color: '#faf9f5' }]}>No friend requests</Text>
+            <Text style={[styles.emptyCardSub, relayMode && { color: '#9a9c95' }]}>When someone adds you on Walkie Talkie, their request will show up here.</Text>
           </View>
         ) : (
-          <View style={styles.groupCard}>
+          <View style={[styles.groupCard, relayMode && { backgroundColor: '#20211e', borderColor: '#32332f' }]}>
             {incoming.map((item, idx) => {
               const senderName = resolveName(item.sender?.phone, item.sender?.name);
               return (
-                <View key={item.id} style={[styles.requestItem, idx < incoming.length - 1 && styles.personDivider]}>
+                <View key={item.id} style={[styles.requestItem, idx < incoming.length - 1 && styles.personDivider, relayMode && idx < incoming.length - 1 && { borderBottomColor: '#2c2d29' }]}>
                   <View style={styles.requestInfo}>
-                    <View style={styles.avatar}><Text style={styles.avatarText}>{getInitials(senderName)}</Text></View>
+                    <View style={[styles.avatar, relayMode && { backgroundColor: '#2a2b27' }]}><Text style={[styles.avatarText, relayMode && { color: '#ffda39' }]}>{getInitials(senderName)}</Text></View>
                     <View style={styles.personInfo}>
-                      <Text style={styles.personName}>{senderName}</Text>
-                      <Text style={styles.mutedSmall}>{item.sender?.phone}</Text>
+                      <Text style={[styles.personName, relayMode && { color: '#faf9f5' }]}>{senderName}</Text>
+                      <Text style={[styles.mutedSmall, relayMode && { color: '#9a9c95' }]}>{item.sender?.phone}</Text>
                     </View>
                   </View>
                   <View style={styles.requestActions}>
-                    <Pressable disabled={busy} style={({ pressed }) => [styles.acceptButton, pressed && styles.pressed]} onPress={() => onRespond(item.id, 'accept')}>
-                      <Text style={styles.acceptText}>Accept</Text>
+                    <Pressable disabled={busy} style={({ pressed }) => [styles.acceptButton, relayMode && { backgroundColor: '#ffda39' }, pressed && styles.pressed]} onPress={() => onRespond(item.id, 'accept')}>
+                      <Text style={[styles.acceptText, relayMode && { color: '#191a19' }]}>Accept</Text>
                     </Pressable>
-                    <Pressable disabled={busy} style={({ pressed }) => [styles.declineButton, pressed && styles.pressed]} onPress={() => onRespond(item.id, 'decline')}>
-                      <Text style={styles.declineText}>Decline</Text>
+                    <Pressable disabled={busy} style={({ pressed }) => [styles.declineButton, relayMode && { backgroundColor: '#2a2b27' }, pressed && styles.pressed]} onPress={() => onRespond(item.id, 'decline')}>
+                      <Text style={[styles.declineText, relayMode && { color: '#faf9f5' }]}>Decline</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -216,18 +218,18 @@ export function RequestsScreen({
         )}
         {outgoing.length > 0 && (
           <>
-            <Text style={styles.sectionLabel}>SENT · {outgoing.length}</Text>
-            <View style={styles.groupCard}>
+            <Text style={[styles.sectionLabel, relayMode && { color: '#9a9c95' }]}>SENT · {outgoing.length}</Text>
+            <View style={[styles.groupCard, relayMode && { backgroundColor: '#20211e', borderColor: '#32332f' }]}>
               {outgoing.map((item, idx) => {
                 const recipientName = resolveName(item.recipient?.phone, item.recipient?.name);
                 return (
-                  <View key={item.id} style={[styles.person, idx < outgoing.length - 1 && styles.personDivider]}>
-                    <View style={styles.avatar}><Text style={styles.avatarText}>{getInitials(recipientName)}</Text></View>
+                  <View key={item.id} style={[styles.person, idx < outgoing.length - 1 && styles.personDivider, relayMode && idx < outgoing.length - 1 && { borderBottomColor: '#2c2d29' }]}>
+                    <View style={[styles.avatar, relayMode && { backgroundColor: '#2a2b27' }]}><Text style={[styles.avatarText, relayMode && { color: '#ffda39' }]}>{getInitials(recipientName)}</Text></View>
                     <View style={styles.personInfo}>
-                      <Text style={styles.personName}>{recipientName}</Text>
-                      <Text style={styles.mutedSmall}>{item.recipient?.phone}</Text>
+                      <Text style={[styles.personName, relayMode && { color: '#faf9f5' }]}>{recipientName}</Text>
+                      <Text style={[styles.mutedSmall, relayMode && { color: '#9a9c95' }]}>{item.recipient?.phone}</Text>
                     </View>
-                    <View style={styles.pendingPill}><Text style={styles.pendingText}>Pending</Text></View>
+                    <View style={[styles.pendingPill, relayMode && { backgroundColor: '#2a2b27' }]}><Text style={[styles.pendingText, relayMode && { color: '#9a9c95' }]}>Pending</Text></View>
                   </View>
                 );
               })}

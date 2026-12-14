@@ -204,13 +204,15 @@ def main() -> int:
             for wrow in (speech_warmup, nonspeech_warmup):
                 wp = base_dir / wrow["audio_path"]
                 if args.vad_mode == "explicit":
-                    run_explicit(wp, model, args.beam_size)
+                    run_explicit(wp, model, args.beam_size, reuse_encoder=args.reuse_encoder, min_lang_prob=args.min_lang_prob, temperatures=temperatures)
                 else:
                     segs, _ = model.transcribe(str(wp), beam_size=args.beam_size, vad_filter=(args.vad_mode == "builtin"))
                     _ = list(segs)
 
     pass_results: dict[str, list[dict[str, Any]]] = {r["sample_id"]: [] for r in rows}
     pass_total_ms: list[float] = []
+    t_bench_wall0 = time.perf_counter()
+    t_bench_cpu0 = time.process_time()
 
     for rep in range(1, args.repeats + 1):
         t_pass0 = time.perf_counter()
@@ -441,6 +443,10 @@ def main() -> int:
         "pipeline_rtf_p50": percentile(pipe_rtfs, 50),
         "pipeline_rtf_p95": percentile(pipe_rtfs, 95),
         "asr_rtf_when_invoked_mean": round(statistics.mean(asr_rtfs), 4) if asr_rtfs else None,
+        "measured_wall_ms": round((time.perf_counter() - t_bench_wall0) * 1000.0, 2),
+        "measured_cpu_ms": round((time.process_time() - t_bench_cpu0) * 1000.0, 2),
+        "active_cores_mean": round((time.process_time() - t_bench_cpu0) / max(time.perf_counter() - t_bench_wall0, 1e-9), 2),
+        "thread_util_pct": round(((time.process_time() - t_bench_cpu0) / max(time.perf_counter() - t_bench_wall0, 1e-9)) / max(args.cpu_threads, 1) * 100.0, 1),
         "clips": per_clip,
     }
 

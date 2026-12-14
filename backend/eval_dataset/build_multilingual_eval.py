@@ -92,6 +92,7 @@ def collect_fleurs(lang_code: str, bucket: str, target_n: int, max_dur: float = 
             "audio_path": str(dest.relative_to(BASE)).replace("\\", "/"),
             "duration_sec": actual_dur,
             "transcript": (item.get("transcription") or item.get("raw_transcription") or "").strip(),
+            "reference_valid": True,
         })
         if len(rows) >= target_n:
             break
@@ -136,6 +137,7 @@ def collect_mucs_hinglish(target_n: int = 5):
                         "audio_path": str(dest.relative_to(BASE)).replace("\\", "/"),
                         "duration_sec": actual_dur,
                         "transcript": text,
+                        "reference_valid": False if ds_id == "AdityK2409/mucs" else True,
                     })
                     if len(rows) >= target_n:
                         print(f"  Collected {len(rows)} clips for hindi_english_code_switch", flush=True)

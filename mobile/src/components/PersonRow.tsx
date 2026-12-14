@@ -41,13 +41,15 @@ export function PersonRow({
     ? (last.sender_id === myId ? 'You: ' : '') +
       (last.type === 'voice'
         ? 'Talkie'
-        : last.type === 'text'
-          ? last.text_body
-          : last.type === 'image'
-            ? 'Photo'
-            : last.type === 'video'
-              ? 'Video'
-              : 'File')
+        : last.type === 'ping'
+          ? (last.sender_id === myId ? 'Pinged' : 'Pinged you')
+          : last.type === 'text'
+            ? last.text_body
+            : last.type === 'image'
+              ? 'Photo'
+              : last.type === 'video'
+                ? 'Video'
+                : 'File')
     : 'Tap to talk · Double-tap to chat';
   const unreadCount = from === 'chats' ? (convo?.unread_count || 0) : 0;
   const when = last ? new Date(last.sent_at) : null;

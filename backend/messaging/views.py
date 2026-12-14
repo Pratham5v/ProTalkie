@@ -3,6 +3,7 @@ import re
 import logging
 import threading
 import uuid
+from datetime import timedelta
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.conf import settings
@@ -133,6 +134,8 @@ def _push_chat_message(recipient, sender, conversation, message):
         preview = f"Video: {caption[:100]}" if caption else "Sent a video"
     elif message.type == "document":
         preview = f"File: {caption[:100]}" if caption else "Sent a file"
+    elif message.type == "ping":
+        preview = "Pinged you · Tap to reply or send a Talkie"
     else:
         preview = "New message"
 
@@ -713,3 +716,19 @@ def react_to_message(request, conversation_id, message_id):
     })
     return Response({"message_id": str(message.id), "reactions": _reactions_data(message, me)})
 
+
+
+@api_view(["POST"])
+def send_ping(request, conversation_id):
+    c = member_conversation(request, conversation_id)
+    me = profile_for(request)
+    recipient = c.user_b if c.user_a_id == me.id else c.user_a
+    cutoff = timezone.now() - timedelta(seconds=10)
+    if c.messages.filter(sender=me, type="ping", sent_at__gte=cutoff).exists():
+        return Response({"detail": "You just pinged them — wait a few seconds."}, status=429)
+    with transaction.atomic():
+        m = Message.objects.create(conversation=c, sender=me, type="ping", text_body="Ping")
+        MessageReceipt.objects.create(message=m, user=recipient)
+    _push_chat_message(recipient, me, c, m)
+    _emit_user_event(recipient.id, {"type": "message.created", "message": message_data(m, recipient)})
+    return Response(message_data(m, me), status=201)

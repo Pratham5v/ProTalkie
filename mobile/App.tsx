@@ -21,7 +21,7 @@ import { ChatsScreen } from './src/screens/ChatsScreen';
 import { FriendsScreen, RequestsScreen } from './src/screens/FriendsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { relay, RelayChats, RelayNav, RelayPeople, RelayRadio, RelayTab } from './src/screens/RelayScreens';
-import { DEFAULT_QUIET_MODE, QuietModeConfig, loadQuietMode, saveQuietMode } from './src/quietMode';
+import { DEFAULT_QUIET_MODE, QuietModeConfig, isQuietActiveNow, loadQuietMode, saveQuietMode } from './src/quietMode';
 
 const RELAY_INTERFACE_KEY = 'relay-interface-enabled';
 
@@ -71,6 +71,7 @@ function AppContent() {
   const [homeTarget, setHomeTarget] = useState<Conversation | null>(null);
   const [receiving, setReceiving] = useState(true);
   const [chirpEnabled, setChirpEnabled] = useState(true);
+  const [pingBusy, setPingBusy] = useState(false);
   const [quietMode, setQuietMode] = useState<QuietModeConfig>(DEFAULT_QUIET_MODE);
   const [talkieBusy, setTalkieBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -582,6 +583,9 @@ function AppContent() {
               }
             }
             if (msg.type === 'voice') processPendingTalkies().catch(() => {});
+            if (msg.type === 'ping' && msg.sender_id !== meIdRef.current && !isQuietActiveNow(quietMode)) {
+              Vibration.vibrate([0, 90, 80, 90]);
+            }
             loadConversations().catch(() => {});
           } else if (data.type === 'receipt.updated') {
             const msgId = typeof data.message_id === 'string' ? data.message_id : '';
@@ -1079,6 +1083,27 @@ function AppContent() {
     return () => { active = false; };
   }, [radioView, radioId, radioLastSentAt, token]);
 
+  async function sendPing(target: Conversation) {
+    if (pingBusy) return;
+    setPingBusy(true);
+    try {
+      const sent = await request('/api/conversations/' + target.id + '/ping/', 'POST') as Message;
+      Vibration.vibrate(15);
+      if (selected?.id === target.id) {
+        setMessages(current => (current.some(m => m.id === sent.id) ? current : [...current, sent]));
+      }
+      setConversations(current => current.map(c =>
+        c.id === target.id
+          ? { ...c, last_message: { type: sent.type, text_body: sent.text_body, sent_at: sent.sent_at, sender_id: sent.sender_id } }
+          : c
+      ));
+    } catch (e: unknown) {
+      Alert.alert('Unable to ping', e instanceof Error ? e.message : 'Could not send ping.');
+    } finally {
+      setPingBusy(false);
+    }
+  }
+
   function openSettings() {
     if (held.current || isLockedRef.current || isTalking || talkieBusy) return;
     setProfileName(me?.name || '');
@@ -1216,6 +1241,8 @@ function AppContent() {
               run(() => openChat(radioTarget.contact.phone, 'chats'));
             }
           }}
+          onPing={radioTarget ? () => { sendPing(radioTarget).catch(() => {}); } : undefined}
+          pingBusy={pingBusy}
           onPeople={() => showRelayTab('people')} talkButton={radioTarget && talkButton(radioTarget)}
           latest={latestTalkie} playing={!!latestTalkie && playingId === latestTalkie.id} progress={playProgress}
           playbackBusy={!!playingId} onPlay={() => { if (radioId && latestTalkie) handlePlayTalkie(radioId, latestTalkie.id); }}
@@ -1319,6 +1346,8 @@ function AppContent() {
         {screen === 'chat' && selected && (
           <ChatScreen
             selected={selected}
+            onPing={() => { sendPing(selected).catch(() => {}); }}
+            pingBusy={pingBusy}
             onOpenRadio={relayEnabled ? () => {
               if (held.current || isTalking || isLocked || talkieBusy) return;
               goBack();

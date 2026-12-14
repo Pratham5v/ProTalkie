@@ -61,9 +61,13 @@ export function ChatScreen({
   onCloseViewerImage,
   onCloseViewerVideo,
   renderTalkButton,
+  onPing,
+  pingBusy = false,
 }: {
   selected: Conversation;
   onOpenRadio?: () => void;
+  onPing?: () => void;
+  pingBusy?: boolean;
   myId?: string;
   titleName: string;
   firstName: string;
@@ -131,6 +135,18 @@ export function ChatScreen({
           </Text>
         </View>
         <View style={styles.chatHeaderActions}>
+          {onPing && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Ping ${firstName}`}
+              disabled={pingBusy}
+              onPress={onPing}
+              hitSlop={8}
+              style={({ pressed }) => [styles.chatHeaderIconBtn, (pressed || pingBusy) && styles.pressed]}
+            >
+              <Ionicons name="flash-outline" size={20} color={onOpenRadio ? relay.yellow : '#c81414'} />
+            </Pressable>
+          )}
           {onOpenRadio && <RelayIcon name="radio-outline" label="Open radio" onPress={onOpenRadio} accent />}
           <Pressable accessibilityRole="button" accessibilityLabel="Toggle Walkie Talkie receiving" onPress={onToggleReceiving} hitSlop={8} style={styles.chatHeaderIconBtn}>
             <Ionicons name={receiving ? 'notifications-outline' : 'notifications-off-outline'} size={21} color={receiving ? (onOpenRadio ? relay.paper : '#1e1e1e') : (onOpenRadio ? relay.muted : '#999')} />

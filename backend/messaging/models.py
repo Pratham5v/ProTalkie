@@ -26,7 +26,7 @@ class Message(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     sender = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="sent_messages")
-    type = models.CharField(max_length=12, choices=[(x,x) for x in ("text","voice","image","video","document")])
+    type = models.CharField(max_length=12, choices=[(x,x) for x in ("text","voice","image","video","document","ping")])
     text_body = models.TextField(blank=True)
     media_object_key = models.TextField(blank=True)
     duration_ms = models.PositiveIntegerField(null=True, blank=True)

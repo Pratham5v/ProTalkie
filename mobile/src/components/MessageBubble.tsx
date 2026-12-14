@@ -321,6 +321,41 @@ export const MessageBubble = React.memo(function MessageBubble({
                   )}
                 </View>
               </View>
+            ) : item.type === 'ping' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 }}>
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 17,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: relayEnabled ? (isMine ? '#3a341c' : '#2a2b27') : (isMine ? '#f3dcd9' : '#fde8e8'),
+                  }}
+                >
+                  <Ionicons
+                    name="flash"
+                    size={17}
+                    color={relayEnabled ? '#ffda39' : '#c81414'}
+                  />
+                </View>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={[styles.messageText, { fontWeight: '700' }, relayEnabled && { color: '#faf9f5' }]}>
+                    {isMine ? `You pinged ${contactLabel}` : `${contactLabel} pinged you`}
+                  </Text>
+                  <Text style={[styles.metaTime, { marginTop: 2 }, relayEnabled && { color: '#9a9c95' }]}>
+                    {isMine ? `Waiting for reply · ${timeLabel}` : `Reply or send a Talkie · ${timeLabel}`}
+                  </Text>
+                </View>
+                {isMine && (
+                  <Ionicons
+                    name={status === 'sending' ? 'time-outline' : status === 'sent' ? 'checkmark' : 'checkmark-done'}
+                    size={15}
+                    color={status === 'read' ? '#38bdf8' : (relayEnabled ? '#9a9c95' : '#7b6c6a')}
+                    style={styles.tickIcon}
+                  />
+                )}
+              </View>
             ) : (
               <View>
                 <Text style={[styles.messageText, relayEnabled && { color: '#faf9f5' }]}>{item.text_body}</Text>

@@ -99,8 +99,9 @@ export function RelayChats({ conversations, query, onQuery, resolveName, myId, r
         const name = resolveName(item.contact.phone, item.contact.name);
         const last = item.last_message;
         const preview = !last ? 'Tap to start talking' : (last.sender_id === myId ? 'You: ' : '') +
-          (last.type === 'text' ? last.text_body : last.type === 'voice' ? 'Talkie' : last.type === 'image' ? 'Photo' : last.type === 'video' ? 'Video' : 'File');
+          (last.type === 'text' ? last.text_body : last.type === 'voice' ? 'Talkie' : last.type === 'ping' ? (last.sender_id === myId ? 'Pinged' : 'Pinged you') : last.type === 'image' ? 'Photo' : last.type === 'video' ? 'Video' : 'File');
         const mediaIcon = last?.type === 'voice' ? 'mic-outline'
+          : last?.type === 'ping' ? 'flash-outline'
           : last?.type === 'image' ? 'image-outline'
           : last?.type === 'video' ? 'videocam-outline'
           : last?.type === 'document' ? 'document-text-outline'
@@ -376,11 +377,11 @@ function ContactCarousel({ choices, selectedId, previous, next }: {
   </View>;
 }
 
-export function RelayRadio({ target, name, choices, selectedId, previous, next, receiving, onToggle, onSettings, onChat, onPeople, talkButton, latest,
+export function RelayRadio({ target, name, choices, selectedId, previous, next, receiving, onToggle, onSettings, onChat, onPing, pingBusy = false, onPeople, talkButton, latest,
   playing, progress, playbackBusy, onPlay, isTalking, isLocked, isCanceling, talkieBusy, recorder, onFinish, onCancel }: {
   target: Conversation | null; name: string; choices?: RadioChoice[]; selectedId?: string;
   previous?: { name: string; select: () => void }; next?: { name: string; select: () => void };
-  receiving: boolean; onToggle: () => void; onSettings: () => void; onChat: () => void; onPeople: () => void;
+  receiving: boolean; onToggle: () => void; onSettings: () => void; onChat: () => void; onPing?: () => void; pingBusy?: boolean; onPeople: () => void;
   talkButton: React.ReactNode; latest: Message | null; playing: boolean; progress: number; playbackBusy: boolean;
   onPlay: () => void; isTalking: boolean; isLocked: boolean; isCanceling: boolean; talkieBusy: boolean;
   recorder: AudioRecorder; onFinish: () => void; onCancel: () => void;
@@ -421,9 +422,16 @@ export function RelayRadio({ target, name, choices, selectedId, previous, next, 
           <View style={ui.recipient}>
             <ContactCarousel choices={choices || [{ id: target.id, name, select: () => {} }]} selectedId={selectedId ?? target.id} previous={previous} next={next} />
             <Text numberOfLines={1} style={ui.recipientName}>{name}</Text>
-            <Pressable accessibilityRole="button" style={ui.chatLink} onPress={onChat}>
-              <Ionicons name="chatbubble-outline" size={16} color="#cdcdc6" /><Text style={ui.light}>Open chat</Text>
-            </Pressable>
+            <View style={ui.radioActionRow}>
+              <Pressable accessibilityRole="button" style={({ pressed }) => [ui.chatLink, pressed && ui.dim]} onPress={onChat}>
+                <Ionicons name="chatbubble-outline" size={16} color="#cdcdc6" /><Text style={ui.light}>Open chat</Text>
+              </Pressable>
+              {onPing && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Ping ${name}`} disabled={pingBusy} style={({ pressed }) => [ui.chatLink, ui.pingPill, (pressed || pingBusy) && ui.dim]} onPress={onPing}>
+                  <Ionicons name="flash" size={15} color={relay.yellow} /><Text style={[ui.light, { color: relay.yellow }]}>{pingBusy ? 'Pinging…' : 'Ping'}</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         )}
         <View style={ui.centerStageWrap}>
@@ -602,6 +610,8 @@ const ui = StyleSheet.create({
   carouselArrowRight: { right: 12 },
   recipientName: { color: relay.paper, fontSize: 30, letterSpacing: -0.9, fontWeight: '700', marginTop: 10 },
   chatLink: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 34, paddingHorizontal: 13, borderRadius: 999, backgroundColor: '#242522', borderWidth: 1, borderColor: '#353632', marginTop: 8 },
+  radioActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  pingPill: { borderColor: '#ffda3944', backgroundColor: '#29271c' },
   centerStageWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', minHeight: 268, paddingHorizontal: 10 },
   dial: { width: 268, height: 268, alignItems: 'center', justifyContent: 'center' },
   tickTrack: { position: 'absolute', left: 132, width: 4, height: 268, alignItems: 'center' },

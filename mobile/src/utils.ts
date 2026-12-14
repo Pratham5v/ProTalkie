@@ -70,6 +70,7 @@ export function isAudioFileName(name?: string) {
 
 export function replyPreviewLabel(reply: ReplySummary | Message) {
   if (reply.type === 'voice') return 'Talkie';
+  if (reply.type === 'ping') return 'Ping';
   if (reply.type === 'image') return reply.text_body ? `Photo: ${reply.text_body}` : 'Photo';
   if (reply.type === 'video') return reply.text_body ? `Video: ${reply.text_body}` : 'Video';
   if (reply.type === 'document') return reply.text_body || 'File';

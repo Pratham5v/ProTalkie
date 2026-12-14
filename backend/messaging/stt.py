@@ -61,6 +61,22 @@ def warmup_vad_runtime() -> None:
     vad_model(np.zeros(512, dtype=np.float32))
 
 
+def _serialize_segments(segments: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "start": round(float(s.start), 3),
+            "end": round(float(s.end), 3),
+            "text": s.text,
+            "token_count": len(getattr(s, "tokens", []) or []),
+            "avg_logprob": round(float(s.avg_logprob), 4) if getattr(s, "avg_logprob", None) is not None else None,
+            "compression_ratio": round(float(s.compression_ratio), 4) if getattr(s, "compression_ratio", None) is not None else None,
+            "no_speech_prob": round(float(s.no_speech_prob), 4) if getattr(s, "no_speech_prob", None) is not None else None,
+            "temperature": float(s.temperature) if getattr(s, "temperature", None) is not None else None,
+        }
+        for s in segments
+    ]
+
+
 def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_model) -> dict[str, Any]:
     from faster_whisper.audio import decode_audio
     from faster_whisper.transcribe import restore_speech_timestamps
@@ -118,7 +134,8 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
     # 5. Whisper inference (vad_filter=False; includes feature extraction, lang detect, encoder/decoder)
     model = model_loader()
     t_asr0 = time.perf_counter()
-    seg_iter, info = model.transcribe(retained_audio, vad_filter=False)
+    beam_size = getattr(settings, 'STT_BEAM_SIZE', 5)
+    seg_iter, info = model.transcribe(retained_audio, vad_filter=False, beam_size=beam_size)
     raw_segments = list(seg_iter)
     asr_ms = round((time.perf_counter() - t_asr0) * 1000.0, 2)
 
@@ -136,12 +153,13 @@ def _transcribe_explicit_vad(file_path: str | Path, model_loader=get_whisper_mod
         "transcript": text,
         "language": getattr(info, "language", None),
         "vad_mode": "explicit",
+        "beam_size": beam_size,
         "vad_enabled": True,
         "asr_invoked": True,
         "is_no_speech": False,
         "speech_segment_count": len(speech_chunks),
         "speech_chunks": speech_chunks,
-        "segments": [{"start": s.start, "end": s.end, "text": s.text} for s in restored],
+        "segments": _serialize_segments(restored),
         "audio_decode_ms": audio_decode_ms,
         "vad_ms": vad_ms,
         "audio_collect_ms": audio_collect_ms,
@@ -165,7 +183,8 @@ def transcribe_audio_file(file_path: str | Path, duration_ms: int | None = None)
     model = get_whisper_model()
     vad_enabled = vad_mode == "builtin"
     t0 = time.perf_counter()
-    segments, info = model.transcribe(str(file_path), vad_filter=vad_enabled)
+    beam_size = getattr(settings, 'STT_BEAM_SIZE', 5)
+    segments, info = model.transcribe(str(file_path), vad_filter=vad_enabled, beam_size=beam_size)
     raw_segments = list(segments)
     text = " ".join(seg.text.strip() for seg in raw_segments if seg.text.strip()).strip()
     pipeline_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -179,11 +198,12 @@ def transcribe_audio_file(file_path: str | Path, duration_ms: int | None = None)
         "transcript": text,
         "language": getattr(info, "language", None),
         "vad_mode": vad_mode,
+        "beam_size": beam_size,
         "vad_enabled": vad_enabled,
         "asr_invoked": True,
         "is_no_speech": is_no_speech,
         "speech_segment_count": None,
-        "segments": [{"start": s.start, "end": s.end, "text": s.text} for s in raw_segments],
+        "segments": _serialize_segments(raw_segments),
         "audio_decode_ms": None,
         "vad_ms": None,
         "audio_collect_ms": None,

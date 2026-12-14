@@ -586,3 +586,44 @@ class TalkieTranscriptionStatusTests(TestCase):
         # 2.0s leading silence + 0.1s..1.8s -> 2.1s..3.8s
         self.assertEqual(res["segments"][0]["start"], 2.1)
         self.assertEqual(res["segments"][0]["end"], 3.8)
+
+    def test_explicit_vad_respects_beam_size_and_segment_observability(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        import numpy as np
+        from django.test import override_settings
+        from messaging.stt import _transcribe_explicit_vad
+
+        fake_audio = np.zeros(48000, dtype=np.float32)
+        chunks = [{"start": 16000, "end": 40000}]
+        fake_seg = SimpleNamespace(
+            start=0.0,
+            end=1.2,
+            text=" Test beam",
+            words=None,
+            tokens=[50364, 1440, 8884, 50424],
+            avg_logprob=-0.3214,
+            compression_ratio=1.125,
+            no_speech_prob=0.042,
+            temperature=0.0,
+        )
+        mock_model = MagicMock()
+        mock_model.transcribe.return_value = (iter([fake_seg]), SimpleNamespace(language="en"))
+        mock_loader = MagicMock(return_value=mock_model)
+
+        with (
+            override_settings(STT_BEAM_SIZE=3),
+            patch("faster_whisper.audio.decode_audio", return_value=fake_audio),
+            patch("faster_whisper.vad.get_speech_timestamps", return_value=chunks),
+        ):
+            res = _transcribe_explicit_vad("dummy.m4a", model_loader=mock_loader)
+
+        _, kwargs = mock_model.transcribe.call_args
+        self.assertEqual(kwargs.get("beam_size"), 3)
+        self.assertEqual(res["beam_size"], 3)
+        seg = res["segments"][0]
+        self.assertEqual(seg["token_count"], 4)
+        self.assertEqual(seg["avg_logprob"], -0.3214)
+        self.assertEqual(seg["compression_ratio"], 1.125)
+        self.assertEqual(seg["no_speech_prob"], 0.042)
+        self.assertEqual(seg["temperature"], 0.0)

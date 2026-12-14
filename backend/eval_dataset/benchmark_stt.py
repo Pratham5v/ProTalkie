@@ -120,7 +120,19 @@ def run_explicit(clip_path: Path, model: WhisperModel, beam_size: int) -> dict[s
         "asr_invoked": True,
         "speech_segment_count": len(speech_chunks),
         "speech_chunks": speech_chunks,
-        "segments": [{"start": s.start, "end": s.end, "text": s.text} for s in restored],
+        "segments": [
+                        {
+                            "start": round(float(s.start), 3),
+                            "end": round(float(s.end), 3),
+                            "text": s.text,
+                            "token_count": len(s.tokens),
+                            "avg_logprob": round(float(s.avg_logprob), 4),
+                            "compression_ratio": round(float(s.compression_ratio), 4),
+                            "no_speech_prob": round(float(s.no_speech_prob), 4),
+                            "temperature": float(s.temperature),
+                        }
+                        for s in restored
+                    ],
         "audio_decode_ms": audio_decode_ms,
         "vad_ms": vad_ms,
         "audio_collect_ms": audio_collect_ms,

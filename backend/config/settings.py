@@ -163,3 +163,5 @@ STT_COMPUTE_TYPE = os.getenv('STT_COMPUTE_TYPE', 'int8')
 STT_CPU_THREADS = int(os.getenv('STT_CPU_THREADS', '4'))
 STT_VAD_FILTER = os.getenv('STT_VAD_FILTER', 'True').lower() == 'true'
 STT_VAD_MODE = os.getenv('STT_VAD_MODE', 'explicit')
+
+STT_BEAM_SIZE = int(os.getenv('STT_BEAM_SIZE', '5'))

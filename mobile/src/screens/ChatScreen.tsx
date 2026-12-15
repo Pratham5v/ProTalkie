@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AudioRecorder, RecordingBanner } from '../components/HoldToTalkButton';
 import { MessageBubble, VideoModalPlayer } from '../components/MessageBubble';
+import { TranscriptSearch } from '../components/TranscriptSearch';
+import type { TranscriptSearchPage } from '../components/TranscriptSearch';
 import { Conversation, Message } from '../types';
 import { getInitials, replyPreviewLabel } from '../utils';
 import { styles } from '../styles';
@@ -12,6 +14,7 @@ const QUICK_EMOJIS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
 
 export function ChatScreen({
   selected,
+  onSearchTranscripts,
   onOpenRadio,
   myId,
   titleName,
@@ -65,6 +68,7 @@ export function ChatScreen({
   pingBusy = false,
 }: {
   selected: Conversation;
+  onSearchTranscripts: (conversationId: string, query: string, before?: string) => Promise<TranscriptSearchPage>;
   onOpenRadio?: () => void;
   onPing?: () => void;
   pingBusy?: boolean;
@@ -117,6 +121,7 @@ export function ChatScreen({
   onCloseViewerVideo: () => void;
   renderTalkButton: (target: Conversation) => React.ReactNode;
 }) {
+  const [searchOpen, setSearchOpen] = useState(false);
   return (
     <>
       <View style={[styles.chatHeader, onOpenRadio && { backgroundColor: relay.radio, borderBottomColor: '#2e2f2b' }]}>
@@ -135,6 +140,10 @@ export function ChatScreen({
           </Text>
         </View>
         <View style={styles.chatHeaderActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Search transcripts in this chat"
+            disabled={isTalking || isLocked || talkieBusy} onPress={() => setSearchOpen(true)} style={styles.chatHeaderIconBtn}>
+            <Ionicons name="search-outline" size={21} color={onOpenRadio ? relay.paper : '#1e1e1e'} />
+          </Pressable>
           {onPing && (
             <Pressable
               accessibilityRole="button"
@@ -153,6 +162,14 @@ export function ChatScreen({
           </Pressable>
         </View>
       </View>
+
+      {searchOpen && (
+        <TranscriptSearch
+          conversationId={selected.id} titleName={titleName} myId={myId} relayEnabled={!!onOpenRadio}
+          playingId={playingId} playProgress={playProgress} playbackBlocked={talkieBusy || isTalking}
+          onSearch={onSearchTranscripts} onClose={() => setSearchOpen(false)} onPlay={onPlayTalkie}
+        />
+      )}
 
       <FlatList
         ref={chatListRef}

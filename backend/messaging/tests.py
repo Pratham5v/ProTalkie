@@ -886,3 +886,75 @@ class TalkieTranscriptionStatusTests(TestCase):
         _, kwargs = mock_model.transcribe.call_args
         self.assertEqual(kwargs.get("temperature"), [0.0])
         self.assertEqual(res["temperatures"], [0.0])
+
+
+@override_settings(ALLOWED_HOSTS=["testserver"])
+class TranscriptSearchTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.sender = User.objects.create_user(username="+15555550151")
+        self.recipient = User.objects.create_user(username="+15555550152")
+        self.outsider = User.objects.create_user(username="+15555550153")
+        self.sender_profile = Profile.objects.create(user=self.sender, phone=self.sender.username)
+        self.recipient_profile = Profile.objects.create(user=self.recipient, phone=self.recipient.username)
+        self.outsider_profile = Profile.objects.create(user=self.outsider, phone=self.outsider.username)
+        self.conversation = self.make_conversation(self.sender_profile, self.recipient_profile)
+        self.url = f"/api/conversations/{self.conversation.pk}/transcripts/search/"
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.sender)
+
+    def make_conversation(self, first, second):
+        from .models import Conversation
+
+        a, b = sorted((first, second), key=lambda profile: profile.id.int)
+        Friendship.objects.create(user_a=a, user_b=b, requested_by=first, status="accepted")
+        return Conversation.objects.create(user_a=a, user_b=b)
+
+    def message(self, transcript, **overrides):
+        from .models import Message
+
+        return Message.objects.create(**{
+            "conversation": self.conversation,
+            "sender": self.sender_profile,
+            "type": "voice",
+            "transcript": transcript,
+            "transcript_status": "completed",
+            **overrides,
+        })
+
+    def test_search_finds_older_completed_talkies_in_this_chat_only(self):
+        from .models import Message
+
+        hit = self.message("Meet me at the market बाजार")
+        self.message("market", transcript_status="pending")
+        self.message("market", type="text")
+        other = self.make_conversation(self.sender_profile, self.outsider_profile)
+        self.message("market", conversation=other)
+        Message.objects.bulk_create([
+            Message(conversation=self.conversation, sender=self.sender_profile, type="text", text_body="market")
+            for _ in range(55)
+        ])
+        for query in ("THE MARKET", "बाजार"):
+            with self.subTest(query=query):
+                response = self.client.get(self.url, {"q": query})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([result["id"] for result in response.data["results"]], [str(hit.pk)])
+                self.assertIsNone(response.data["next_before"])
+
+        self.client.force_authenticate(user=self.recipient)
+        self.assertEqual(self.client.get(self.url, {"q": "market"}).status_code, 200)
+        self.client.force_authenticate(user=self.outsider)
+        self.assertEqual(self.client.get(self.url, {"q": "market"}).status_code, 404)
+
+    def test_cursor_keeps_matches_with_identical_timestamps(self):
+        from .models import Message
+
+        messages = [self.message("meet at noon") for _ in range(26)]
+        Message.objects.filter(pk__in=[message.pk for message in messages]).update(sent_at=messages[0].sent_at)
+        first = self.client.get(self.url, {"q": "noon"}).data
+        second = self.client.get(self.url, {"q": "noon", "before": first["next_before"]}).data
+        self.assertEqual(len(first["results"]), 25)
+        self.assertEqual(len(second["results"]), 1)
+        self.assertIsNone(second["next_before"])
+        found_ids = [row["id"] for row in first["results"] + second["results"]]
+        self.assertCountEqual(found_ids, [str(message.pk) for message in messages])

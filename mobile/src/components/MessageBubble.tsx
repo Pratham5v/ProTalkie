@@ -1,5 +1,5 @@
-import React, { useMemo, useRef } from 'react';
-import { Animated, Image, Modal, PanResponder, Pressable, Text, Vibration, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { StyleSheet, Animated, Image, Modal, PanResponder, Pressable, Text, Vibration, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Message } from '../types';
@@ -36,6 +36,53 @@ export function VideoModalPlayer({ uri, onClose }: { uri: string; onClose: () =>
     </Modal>
   );
 }
+
+function TalkieTranscript({ transcript, status, relayEnabled }: {
+  transcript?: string;
+  status?: Message['transcript_status'];
+  relayEnabled: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const text = transcript?.trim();
+  if (!status || status === 'none') return null;
+
+  const available = status === 'completed' && !!text;
+  const muted = relayEnabled ? '#b4b5af' : '#54656f';
+  const accent = relayEnabled ? '#ffda39' : '#176354';
+  const label = status === 'pending' ? 'Transcribing…'
+    : status === 'no_speech' ? 'No speech detected'
+      : 'Transcript unavailable';
+
+  return (
+    <View style={[transcriptStyles.section, { borderTopColor: relayEnabled ? '#4f514b' : '#c5d4cc' }]}>
+      {available ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            onPress={() => setExpanded(value => !value)}
+            style={transcriptStyles.control}
+          >
+            <Ionicons name="document-text-outline" size={15} color={accent} />
+            <Text style={[transcriptStyles.action, { color: accent }]}>{expanded ? 'Hide transcript' : 'Show transcript'}</Text>
+            <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={accent} />
+          </Pressable>
+          {expanded && <Text selectable style={[transcriptStyles.body, { color: relayEnabled ? '#faf9f5' : '#111b21' }]}>{text}</Text>}
+        </>
+      ) : (
+        <Text accessibilityLiveRegion="polite" style={[transcriptStyles.status, { color: muted }]}>{label}</Text>
+      )}
+    </View>
+  );
+}
+
+const transcriptStyles = StyleSheet.create({
+  section: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 3 },
+  control: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 5 },
+  action: { flex: 1, fontSize: 13, fontWeight: '600' },
+  body: { fontSize: 14, lineHeight: 21, paddingBottom: 7 },
+  status: { fontSize: 12, paddingVertical: 7 },
+});
 
 type MessageBubbleProps = {
   relayEnabled?: boolean;
@@ -242,6 +289,11 @@ export const MessageBubble = React.memo(function MessageBubble({
                     </Pressable>
                   )}
                 </View>
+                <TalkieTranscript
+                  transcript={item.transcript}
+                  status={item.transcript_status}
+                  relayEnabled={relayEnabled}
+                />
               </View>
             ) : item.type === 'image' ? (
               <View>

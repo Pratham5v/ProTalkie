@@ -20,6 +20,7 @@ import { QuietModeScreen } from './src/screens/QuietModeScreen';
 import { ChatsScreen } from './src/screens/ChatsScreen';
 import { FriendsScreen, RequestsScreen } from './src/screens/FriendsScreen';
 import { ChatScreen } from './src/screens/ChatScreen';
+import type { TranscriptSearchPage } from './src/components/TranscriptSearch';
 import { relay, RelayChats, RelayNav, RelayPeople, RelayRadio, RelayTab } from './src/screens/RelayScreens';
 import { DEFAULT_QUIET_MODE, QuietModeConfig, isQuietActiveNow, loadQuietMode, saveQuietMode } from './src/quietMode';
 
@@ -151,6 +152,11 @@ function AppContent() {
     if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Please check your information and try again.');
     return result;
   }
+
+  const searchTranscripts = useCallback((conversationId: string, query: string, before?: string): Promise<TranscriptSearchPage> => {
+    const cursor = before ? '&before=' + encodeURIComponent(before) : '';
+    return request('/api/conversations/' + conversationId + '/transcripts/search/?q=' + encodeURIComponent(query) + cursor);
+  }, [token]);
 
   async function run(fn: () => Promise<void>) {
     try { setBusy(true); await fn(); }
@@ -705,6 +711,7 @@ function AppContent() {
 
   async function loadMessages(id: string) {
     const incomingList: Message[] = await request('/api/conversations/' + id + '/messages/?limit=50');
+    if (screenRef.current !== 'chat' || selectedIdRef.current !== id) return;
     if (firstUnreadCheckedRef.current !== id) {
       firstUnreadCheckedRef.current = id;
       const firstUnread = incomingList.find(m => m.sender_id !== me?.id && !m.read_at);
@@ -714,9 +721,19 @@ function AppContent() {
     saveCachedMessages(id, incomingList).catch(() => {});
     setMessages(current => {
       const optimistics = current.filter(m => m.optimistic);
-      const olderIds = new Set(current.map(m => m.id));
-      const preservedOlder = current.filter(m => !m.optimistic && !incomingList.some(inc => inc.id === m.id) && olderIds.has(m.id));
-      const mergedBase = preservedOlder.length ? [...preservedOlder, ...incomingList] : incomingList;
+      const byId = new Map(current.map(message => [message.id, message]));
+      const incomingIds = new Set(incomingList.map(message => message.id));
+      const preservedOlder = current.filter(message => !message.optimistic && !incomingIds.has(message.id));
+      const refreshed = incomingList.map(message => {
+        const previous = byId.get(message.id);
+        // A refresh that began earlier can finish after a request that saw the final transcript.
+        if (message.transcript_status === 'pending' && previous?.transcript_status &&
+          previous.transcript_status !== 'pending' && previous.transcript_status !== 'none') {
+          return { ...message, transcript_status: previous.transcript_status, transcript: previous.transcript };
+        }
+        return message;
+      });
+      const mergedBase = [...preservedOlder, ...refreshed];
       const merged = optimistics.length ? [...mergedBase, ...optimistics] : mergedBase;
       if (
         current.length === merged.length &&
@@ -725,6 +742,8 @@ function AppContent() {
           m.read_at === merged[idx].read_at &&
           m.received_at === merged[idx].received_at &&
           m.auto_played_at === merged[idx].auto_played_at &&
+          m.transcript === merged[idx].transcript &&
+          m.transcript_status === merged[idx].transcript_status &&
           JSON.stringify(m.reactions || []) === JSON.stringify(merged[idx].reactions || [])
         )
       ) {
@@ -1019,6 +1038,33 @@ function AppContent() {
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') loadMessages(selected.id).catch(() => {}); });
     return () => { subscription.remove(); };
   }, [token, selected?.id, screen]);
+
+  // The server saves the transcript asynchronously without publishing a second chat event.
+  const hasRecentPendingTranscript = messages.slice(-50).some(message =>
+    message.type === 'voice' && message.transcript_status === 'pending'
+  );
+
+  useEffect(() => {
+    if (!token || !selected || screen !== 'chat' || !hasRecentPendingTranscript) return;
+    const conversationId = selected.id;
+    let stopped = false;
+    let delay = 1500;
+    let timer: ReturnType<typeof setTimeout>;
+
+    function scheduleRefresh() {
+      timer = setTimeout(async () => {
+        if (stopped) return;
+        if (AppState.currentState === 'active') {
+          await loadMessages(conversationId).catch(() => {});
+          delay = Math.min(15000, delay * 2);
+        }
+        if (!stopped) scheduleRefresh();
+      }, delay);
+    }
+
+    scheduleRefresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [token, selected?.id, screen, hasRecentPendingTranscript]);
 
   const reversedMessages = useMemo(() => [...messages].reverse(), [messages]);
   const peopleByPhone = useMemo(() => new Map(people.map(person => [person.phone, person])), [people]);
@@ -1345,7 +1391,9 @@ function AppContent() {
         )}
         {screen === 'chat' && selected && (
           <ChatScreen
+            key={selected.id}
             selected={selected}
+            onSearchTranscripts={searchTranscripts}
             onPing={() => { sendPing(selected).catch(() => {}); }}
             pingBusy={pingBusy}
             onOpenRadio={relayEnabled ? () => {

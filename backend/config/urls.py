@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/conversations/<uuid:conversation_id>/talkies/<uuid:message_id>/played/", views.mark_talkie_played),
     path("api/conversations/", views.conversations),
     path("api/conversations/<uuid:conversation_id>/messages/", views.messages),
+    path("api/conversations/<uuid:conversation_id>/transcripts/search/", views.search_transcripts),
     path("api/conversations/<uuid:conversation_id>/ping/", views.send_ping),
     path("api/conversations/<uuid:conversation_id>/messages/<uuid:message_id>/read/", views.mark_read),
     path("api/conversations/<uuid:conversation_id>/messages/<uuid:message_id>/react/", views.react_to_message),

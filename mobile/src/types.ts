@@ -45,6 +45,8 @@ export type Message = {
   sent_at: string;
   type: string;
   duration_ms: number | null;
+  transcript?: string;
+  transcript_status?: 'none' | 'pending' | 'completed' | 'no_speech' | 'failed';
   status?: string;
   delivered_at?: string | null;
   received_at?: string | null;

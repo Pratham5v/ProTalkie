@@ -275,6 +275,44 @@ def conversations(request):
     c, created = Conversation.objects.get_or_create(user_a=a, user_b=b)
     return Response({"id":str(c.id),"contact":profile_data(other)},status=201 if created else 200)
 
+class TranscriptSearchInput(serializers.Serializer):
+    q = serializers.CharField(min_length=2, max_length=120)
+    before = serializers.UUIDField(required=False)
+
+
+@api_view(["GET"])
+def search_transcripts(request, conversation_id):
+    conversation = member_conversation(request, conversation_id)
+    query = TranscriptSearchInput(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    matches = conversation.messages.filter(
+        type="voice",
+        transcript_status="completed",
+        transcript__icontains=query.validated_data["q"],
+    )
+    before = query.validated_data.get("before")
+    if before:
+        anchor = get_object_or_404(matches.only("id", "sent_at"), pk=before)
+        matches = matches.filter(
+            Q(sent_at__lt=anchor.sent_at) | Q(sent_at=anchor.sent_at, id__lt=anchor.id)
+        )
+
+    page_size = 25
+    rows = list(matches.order_by("-sent_at", "-id").values(
+        "id", "sender_id", "sent_at", "duration_ms", "transcript"
+    )[:page_size + 1])
+    results = [{
+        **row,
+        "id": str(row["id"]),
+        "sender_id": str(row["sender_id"]),
+        "sent_at": row["sent_at"].isoformat(),
+    } for row in rows[:page_size]]
+    return Response({
+        "results": results,
+        "next_before": results[-1]["id"] if len(rows) > page_size else None,
+    })
+
+
 @api_view(["GET","POST"])
 def messages(request, conversation_id):
     c = member_conversation(request,conversation_id)
